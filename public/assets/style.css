@@ -116,3 +116,16 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .empty h1 { font-family: var(--font-display); font-size: clamp(2rem, 6vw, 4rem); color: var(--stone); margin: 1rem 0 0; }
 .frame .empty p { color: #d5dae3; margin: 0; }
 .frame.hide-cursor, .frame.hide-cursor * { cursor: none; }
+
+/* gallery */
+main.wide { max-width: 1280px; }
+.tabs { margin-bottom: .5rem; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
+.gallery figure { margin: 0; cursor: pointer; }
+.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--sand); display: block; }
+.gallery figure:hover img { outline: 2px solid var(--gold); }
+.lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(11,31,58,.96); display: flex; align-items: center; justify-content: center; }
+.lightbox > img { max-width: 100%; max-height: calc(100% - 4.5rem); object-fit: contain; }
+.lb-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; color: var(--stone); font-size: .9rem; }
+.lb-bar button { background: rgba(11,31,58,.75); color: var(--stone); border-color: var(--navy-line); }
+.lb-bar button.danger { color: #ff9c94; }

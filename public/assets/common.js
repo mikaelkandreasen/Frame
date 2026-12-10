@@ -52,6 +52,46 @@
     return data;
   }
 
+  // Thumbnails: the server has no image library, so the browser makes them once and stores them on the server.
+  const thumbQueue = [];
+  let thumbRunning = 0;
+  async function renderThumb(id) {
+    const blob = await (await fetch(`/photo/${encodeURIComponent(id)}`)).blob();
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('thumb'))), 'image/jpeg', 0.8));
+  }
+  function pumpThumbs() {
+    while (thumbRunning < 3 && thumbQueue.length) {
+      const job = thumbQueue.shift();
+      thumbRunning++;
+      job().finally(() => { thumbRunning--; pumpThumbs(); });
+    }
+  }
+  function thumb(img, id) {
+    const enc = encodeURIComponent(id);
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      if (img.dataset.gen) return;
+      img.dataset.gen = '1';
+      thumbQueue.push(async () => {
+        try {
+          const blob = await renderThumb(id);
+          img.src = URL.createObjectURL(blob);
+          fetch(`/api/thumb/${enc}`, { method: 'PUT', body: blob }).catch(() => {});
+        } catch { img.src = `/photo/${enc}`; }
+      });
+      pumpThumbs();
+    }, { once: true });
+    img.src = `/thumb/${enc}`;
+    return img;
+  }
+
   async function init() {
     try { dict = await (await fetch(`/i18n/${lang}.json`)).json(); } catch { dict = {}; }
     applyI18n();
@@ -65,6 +105,7 @@
       h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM', 'data-brand': true }), h('span', { class: 'product' }, t('app.name'))),
       h('nav', {},
         h('a', { href: '/' }, t('nav.frame')),
+        h('a', { href: '/gallery', 'aria-current': active === 'gallery' ? 'page' : false }, t('nav.gallery')),
         h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, t('nav.admin'))),
       sel,
       h('button', { type: 'button', onclick: async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login'; } }, t('nav.logout')));
@@ -72,5 +113,5 @@
     brandFallback(bar);
   }
 
-  window.FR = { t, h, api, init, header, applyI18n, brandFallback, get lang() { return lang; } };
+  window.FR = { t, h, api, init, header, thumb, applyI18n, brandFallback, get lang() { return lang; } };
 })();

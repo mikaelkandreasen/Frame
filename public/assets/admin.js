@@ -49,6 +49,7 @@
     bar.hidden = false;
     let done = 0;
     let ok = 0;
+    let skipped = 0;
     const failed = [];
     let i = 0;
     const worker = async () => {
@@ -56,8 +57,8 @@
         const f = list[i++];
         try {
           const { blob, name } = await prepare(f);
-          await api(`/api/upload?name=${encodeURIComponent(name)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' } });
-          ok++;
+          const r = await api(`/api/upload?name=${encodeURIComponent(name)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' } });
+          if (r.duplicate) skipped++; else ok++;
         } catch (e) { failed.push(f.name); }
         done++;
         bar.firstChild.style.width = `${Math.round((done / list.length) * 100)}%`;
@@ -65,7 +66,7 @@
       }
     };
     await Promise.all([worker(), worker(), worker()]);
-    msg.textContent = t('admin.upload_done', { ok }) + (failed.length ? ` ${t('admin.upload_failed', { n: failed.length, names: failed.slice(0, 3).join(', ') })}` : '');
+    msg.textContent = t('admin.upload_done', { ok }) + (skipped ? ` ${t('admin.upload_skipped', { n: skipped })}` : '') + (failed.length ? ` ${t('admin.upload_failed', { n: failed.length, names: failed.slice(0, 3).join(', ') })}` : '');
     bar.hidden = true;
     bar.firstChild.style.width = '0';
     $('files').value = '';
@@ -79,14 +80,23 @@
   async function loadUploads() {
     const list = await api('/api/uploads');
     $('empty').hidden = list.length > 0;
+    $('delall').hidden = list.length === 0;
     $('thumbs').replaceChildren(...list.map((p) => h('figure', {},
-      h('img', { src: `/photo/${encodeURIComponent(p.id)}`, loading: 'lazy', alt: '' }),
+      FR.thumb(h('img', { alt: '' }), p.id),
       h('button', { type: 'button', class: 'danger', onclick: async () => {
         if (!confirm(t('admin.delete_confirm'))) return;
         await api(`/api/photos/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
         renderStatus(); loadUploads();
       } }, t('admin.delete')))));
   }
+
+  $('delall').addEventListener('click', async () => {
+    const st = await api('/api/status');
+    if (!st.uploads || !confirm(t('admin.delete_all_confirm', { n: st.uploads }))) return;
+    const r = await api('/api/uploads', { method: 'DELETE' });
+    $('upmsg').textContent = t('admin.delete_all_done', { n: r.deleted });
+    renderStatus(); loadUploads();
+  });
 
   // ---- settings
   async function renderSettings() {

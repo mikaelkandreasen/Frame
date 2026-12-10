@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SAEM Frame</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header id="top" class="top"></header>
+  <main class="wide">
+    <div class="row between">
+      <h1 data-i18n="gallery.title">Gallery</h1>
+      <button type="button" class="danger" id="delall" data-i18n="admin.delete_all" hidden>Delete all uploaded photos</button>
+    </div>
+    <div class="row tabs" id="tabs"></div>
+    <p class="muted" id="count"></p>
+    <div class="gallery" id="grid"></div>
+    <p><button type="button" id="more" data-i18n="gallery.more" hidden>Show more</button></p>
+    <p class="muted" id="none" data-i18n="gallery.empty" hidden></p>
+  </main>
+  <div class="lightbox" id="lb" hidden>
+    <img id="lbimg" alt="">
+    <div class="lb-bar">
+      <span id="lbinfo"></span>
+      <span class="row">
+        <button type="button" id="lbprev" aria-label="Previous">&#8249;</button>
+        <button type="button" id="lbnext" aria-label="Next">&#8250;</button>
+        <button type="button" class="danger" id="lbdel" data-i18n="admin.delete" hidden>Delete</button>
+        <button type="button" id="lbclose" data-i18n="gallery.close">Close</button>
+      </span>
+    </div>
+  </div>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/gallery.js"></script>
+</body>
+</html>

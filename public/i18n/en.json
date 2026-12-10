@@ -61,5 +61,19 @@
   "admin.delete": "Delete",
   "admin.delete_confirm": "Delete this photo?",
   "admin.jotta": "Jottacloud",
-  "admin.jotta_text": "Photos in your Jottacloud folder are copied to the frame server automatically, so nothing has to be uploaded by hand. Turn on photo backup in the Jottacloud app on your phone and new photos show up here. Setup is described in the README."
+  "admin.jotta_text": "Photos in your Jottacloud folder are copied to the frame server automatically, so nothing has to be uploaded by hand. Turn on photo backup in the Jottacloud app on your phone and new photos show up here. Setup is described in the README.",
+  "nav.gallery": "Gallery",
+  "admin.upload_skipped": "{n} skipped, already added.",
+  "admin.delete_all": "Delete all uploaded photos",
+  "admin.delete_all_confirm": "Delete all {n} photos that were added from phones? Photos in the Jottacloud folder are not touched. This cannot be undone.",
+  "admin.delete_all_done": "{n} photos deleted. You can add them again.",
+  "gallery.title": "Gallery",
+  "gallery.all": "All",
+  "gallery.upload": "From phones",
+  "gallery.library": "From Jottacloud",
+  "gallery.count": "{n} photos",
+  "gallery.empty": "No photos here.",
+  "gallery.more": "Show more",
+  "gallery.close": "Close",
+  "gallery.from_library": "This photo comes from the Jottacloud folder. Delete it in Jottacloud."
 }

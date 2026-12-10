@@ -102,6 +102,55 @@ test('upload: validates the file, lists it, serves it, deletes it', async () => 
   assert.equal((await (await call('GET', '/api/uploads')).json()).length, 0);
 });
 
+test('duplicate upload is skipped, also after delete and re-add, and after a restart of the index', async () => {
+  const other = Buffer.concat([JPEG, Buffer.from('different')]);
+  const first = await (await call('PUT', '/api/upload?name=one.jpg', other)).json();
+  assert.equal(first.duplicate, undefined);
+  const again = await call('PUT', '/api/upload?name=renamed.jpg', other);
+  assert.equal(again.status, 200);
+  const j = await again.json();
+  assert.equal(j.duplicate, true);
+  assert.equal(j.id, first.id);
+  assert.equal((await (await call('GET', '/api/uploads')).json()).length, 1);
+
+  // delete it: the same photo can be added again
+  await call('DELETE', `/api/photos/${encodeURIComponent(first.id)}`);
+  const re = await call('PUT', '/api/upload?name=one.jpg', other);
+  assert.equal(re.status, 201);
+  await call('DELETE', `/api/photos/${encodeURIComponent((await re.json()).id)}`);
+});
+
+test('delete all uploads: clears uploads and duplicate index, leaves the library alone', async () => {
+  const a = Buffer.concat([JPEG, Buffer.from('a')]);
+  const b = Buffer.concat([JPEG, Buffer.from('b')]);
+  await call('PUT', '/api/upload?name=a.jpg', a);
+  await call('PUT', '/api/upload?name=b.jpg', b);
+  assert.equal((await (await call('GET', '/api/uploads')).json()).length, 2);
+  assert.equal((await fetch(`${base}/api/uploads`, { method: 'DELETE' })).status, 401);
+  const r = await (await call('DELETE', '/api/uploads')).json();
+  assert.equal(r.deleted, 2);
+  assert.equal((await (await call('GET', '/api/uploads')).json()).length, 0);
+  assert.equal((await (await call('GET', '/api/status')).json()).library, 2);
+  assert.equal((await call('PUT', '/api/upload?name=a.jpg', a)).status, 201); // can be added again
+  await call('DELETE', '/api/uploads');
+});
+
+test('thumbnails: 404 until the browser stores one, then served; JPEG only', async () => {
+  const up = await (await call('PUT', '/api/upload?name=t.jpg', Buffer.concat([JPEG, Buffer.from('thumb')]))).json();
+  const enc = encodeURIComponent(up.id);
+  assert.equal((await call('GET', `/thumb/${enc}`)).status, 404);
+  assert.equal((await call('PUT', `/api/thumb/${enc}`, Buffer.from('not a jpeg at all, sorry'))).status, 400);
+  assert.equal((await fetch(`${base}/api/thumb/${enc}`, { method: 'PUT', body: JPEG })).status, 401);
+  assert.equal((await call('PUT', `/api/thumb/${enc}`, JPEG)).status, 200);
+  const r = await call('GET', `/thumb/${enc}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await r.arrayBuffer()).equals(JPEG));
+  assert.equal((await call('GET', `/thumb/${encodeURIComponent('upload~' + Buffer.from('../data/secret.key').toString('base64url'))}`)).status, 404);
+  assert.equal((await call('GET', '/gallery')).status, 200);
+  await call('DELETE', '/api/uploads');
+});
+
 test('settings are validated and kept', async () => {
   const d = await (await call('GET', '/api/settings')).json();
   assert.equal(d.intervalSec, 15);
@@ -120,7 +169,7 @@ test('every i18n key used by the pages exists in en and da', () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(da).sort());
   const used = new Set();
   const dir = path.join(__dirname, '..', 'public');
-  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
+  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'pages/gallery.html', 'assets/gallery.js', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of text.matchAll(/data-i18n(?:-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
     for (const m of text.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);

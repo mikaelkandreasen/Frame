@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.0] - 2026-12-10
+
+### Added
+- Gallery (`/gallery`): all photos with filter (all / from phones / from Jottacloud), thumbnails, endless scroll,
+  full-size viewer with arrow keys. Photos added from phones can be deleted there.
+- Duplicate check on upload: a file with the same content as one already uploaded is skipped, and the page says
+  how many were skipped. Deleting a photo makes it possible to add it again.
+- "Delete all uploaded photos" (management page and gallery). The Jottacloud folder is never touched.
+- Thumbnails are made once by the browser and cached on the server (`/data/thumbs`), so the gallery stays fast.
+
 ## [0.1.1] - 2026-12-10
 
 ### Added

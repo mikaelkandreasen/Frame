@@ -61,5 +61,19 @@
   "admin.delete": "Slet",
   "admin.delete_confirm": "Slet dette billede?",
   "admin.jotta": "Jottacloud",
-  "admin.jotta_text": "Billeder i din Jottacloud-mappe kopieres automatisk til ramme-serveren, så intet skal uploades manuelt. Slå billedbackup til i Jottacloud-appen på telefonen, så dukker nye billeder op her. Opsætningen står i README."
+  "admin.jotta_text": "Billeder i din Jottacloud-mappe kopieres automatisk til ramme-serveren, så intet skal uploades manuelt. Slå billedbackup til i Jottacloud-appen på telefonen, så dukker nye billeder op her. Opsætningen står i README.",
+  "nav.gallery": "Galleri",
+  "admin.upload_skipped": "{n} sprunget over, allerede tilføjet.",
+  "admin.delete_all": "Slet alle uploadede billeder",
+  "admin.delete_all_confirm": "Slet alle {n} billeder, der er tilføjet fra telefoner? Billeder i Jottacloud-mappen berøres ikke. Det kan ikke fortrydes.",
+  "admin.delete_all_done": "{n} billeder slettet. Du kan tilføje dem igen.",
+  "gallery.title": "Galleri",
+  "gallery.all": "Alle",
+  "gallery.upload": "Fra telefoner",
+  "gallery.library": "Fra Jottacloud",
+  "gallery.count": "{n} billeder",
+  "gallery.empty": "Ingen billeder her.",
+  "gallery.more": "Vis flere",
+  "gallery.close": "Luk",
+  "gallery.from_library": "Dette billede kommer fra Jottacloud-mappen. Slet det i Jottacloud."
 }
