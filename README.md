@@ -10,9 +10,7 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 
 ## Set it up (about 15 minutes)
 
-1. **Brand files.** The SAEM logos and fonts are not duplicated here. From the folder with this repo run
-   `scripts/copy-brand.sh ../Photobooth` (or copy `public/brand` and `public/fonts` from the Photobooth repo
-   by hand). Without them the app still works and shows the word SAEM and Georgia instead.
+1. **Brand files.** The SAEM logos and fonts from the start kit are already in `public/brand` and `public/fonts`.
 2. **GitHub.** Put the files in your local `Frame` folder, commit, and push with GitHub Desktop
    (repo `mikaelkandreasen/Frame`). Pushing the tag `v0.1.0` makes GitHub Actions build the image
    `ghcr.io/mikaelkandreasen/frame` (takes about 2 minutes). Compose also contains a `build:` section, the same
