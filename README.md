@@ -12,7 +12,7 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 
 1. **Brand files.** The SAEM logos and fonts from the start kit are already in `public/brand` and `public/fonts`.
 2. **GitHub.** Put the files in your local `Frame` folder, commit, and push with GitHub Desktop
-   (repo `mikaelkandreasen/Frame`). Pushing the tag `v0.1.0` makes GitHub Actions build the image
+   (repo `mikaelkandreasen/Frame`). Every push to `main` (and every `v*` tag) makes GitHub Actions build the image
    `ghcr.io/mikaelkandreasen/frame` (takes about 2 minutes). Compose also contains a `build:` section, the same
    as Photobooth, so Dockhand can build it itself if the image is not there.
 3. **Dockhand.** Add a stack from Git: repo `Frame`, branch `main`, compose file `docker-compose.yml`.
