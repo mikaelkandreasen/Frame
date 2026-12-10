@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SAEM Frame</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header id="top" class="top"></header>
+  <main>
+    <section class="card" id="status"></section>
+    <section class="card">
+      <h2 data-i18n="admin.upload">Add photos from this device</h2>
+      <p class="muted" data-i18n="admin.upload_hint"></p>
+      <input id="files" type="file" accept="image/*" multiple hidden>
+      <button class="primary" type="button" id="pick" data-i18n="admin.upload_choose">Choose photos</button>
+      <div class="bar" id="bar" hidden><div></div></div>
+      <p class="muted" id="upmsg" role="status"></p>
+    </section>
+    <section class="card" id="settings"></section>
+    <section class="card">
+      <h2 data-i18n="admin.jotta">Jottacloud</h2>
+      <p data-i18n="admin.jotta_text"></p>
+    </section>
+    <section class="card">
+      <h2 data-i18n="admin.uploads">Photos added from phones</h2>
+      <p class="muted" id="empty" data-i18n="admin.uploads_empty" hidden></p>
+      <div class="thumbs" id="thumbs"></div>
+    </section>
+  </main>
+  <footer class="ver" id="ver"></footer>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+/* SAEM design: navy and gold, SAEM Hand for large short texts, SAEM Normal for headings,
+   system sans for body text (as on saem.dk). Same tokens as the Photobooth app.
+   Font and logo files live in /fonts and /brand (copy them from the Photobooth repo, see README). */
+@font-face { font-family: 'SAEM Hand'; src: url('/fonts/SAEM-Hand.woff') format('woff'); font-display: swap; }
+@font-face { font-family: 'SAEM Normal'; font-weight: 400; src: url('/fonts/SAEM-Normal-Regular.woff') format('woff'); font-display: swap; }
+@font-face { font-family: 'SAEM Normal'; font-weight: 700; src: url('/fonts/SAEM-Normal-Bold.woff') format('woff'); font-display: swap; }
+
+:root {
+  --navy: #0B1F3A;
+  --gold: #C9A66B;
+  --gold-dark: #8A6A2F;
+  --stone: #F7F6F2;
+  --sand: #EDEBE3;
+  --slate: #33445E;
+  --muted: #5A6B85;
+  --line: #CFCBBD;
+  --navy-line: #6C84A8;
+  --danger: #A62A22;
+  --ok: #2E6B3A;
+  --radius: 2px;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-head: 'SAEM Normal', Georgia, 'Times New Roman', serif;
+  --font-display: 'SAEM Hand', 'SAEM Normal', Georgia, serif;
+  font-family: var(--font-body);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--stone); color: var(--navy); }
+body { font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: var(--gold-dark); }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; letter-spacing: -0.01em; line-height: 1.15; margin: 0 0 .75rem; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.4rem; }
+:focus-visible { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wordmark { font-family: var(--font-display); font-size: 1.8rem; color: var(--stone); letter-spacing: .04em; }
+
+/* header (navy, reverse logo) */
+header.top { display: flex; align-items: center; gap: 1.25rem; padding: .7rem 1.5rem; background: var(--navy); color: var(--stone); flex-wrap: wrap; border-bottom: 3px solid var(--gold); }
+header.top .brand { display: flex; align-items: center; gap: .9rem; margin-right: auto; text-decoration: none; }
+header.top .brand img { height: 36px; width: auto; display: block; }
+.product { font-size: 12px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+header.top nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+header.top a { color: var(--stone); text-decoration: none; }
+header.top nav a:hover, header.top nav a[aria-current] { color: var(--gold); }
+header.top select, header.top button { background: transparent; color: var(--stone); border: 1px solid var(--navy-line); padding: .35rem .7rem; width: auto; }
+header.top select option { color: var(--navy); }
+header.top button:hover { border-color: var(--gold); color: var(--gold); }
+main { max-width: 980px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+footer.ver { text-align: center; color: var(--muted); font-size: .8rem; padding: 1rem; }
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; margin-bottom: .5rem; }
+.muted { color: var(--muted); font-size: .9rem; }
+.error { color: var(--danger); min-height: 1.4em; }
+.ok { color: var(--ok); }
+
+label { display: block; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--gold-dark); margin: .85rem 0 .3rem; }
+input, select, textarea { width: 100%; padding: .6rem .7rem; font: inherit; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; color: var(--navy); }
+input:focus, select:focus { border-color: var(--navy); }
+input[type=checkbox] { width: auto; }
+.check { display: flex; gap: .6rem; align-items: flex-start; font-size: 1rem; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--slate); }
+.check input { margin-top: .3rem; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+
+button, .btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: #fff; color: var(--navy); padding: .55rem 1.1rem; border-radius: var(--radius); cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover, .btn:hover { border-color: var(--navy); }
+button.primary, .btn.primary { background: var(--gold); border-color: var(--gold); color: var(--navy); }
+button.primary:hover, .btn.primary:hover { background: #d6b57d; border-color: #d6b57d; }
+button.danger { color: var(--danger); }
+button:disabled { opacity: .5; cursor: default; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem .5rem; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold-dark); }
+
+/* login */
+body.login { background: var(--navy); min-height: 100vh; }
+.login-wrap { max-width: 380px; margin: 0 auto; padding: 14vh 1.25rem 2rem; text-align: center; }
+.login-wrap img.logo { width: 220px; max-width: 70%; height: auto; }
+.login-wrap .product { display: block; margin: .5rem 0 2rem; }
+.login-wrap form { text-align: left; background: var(--stone); border-top: 3px solid var(--gold); padding: 1.25rem; }
+
+/* admin: photo grid */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-top: .75rem; }
+.thumbs figure { margin: 0; position: relative; }
+.thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--sand); display: block; }
+.thumbs button { position: absolute; top: 4px; right: 4px; padding: .15rem .5rem; font-size: .8rem; background: rgba(255,255,255,.92); }
+.bar { height: 6px; background: var(--sand); border-radius: 3px; overflow: hidden; margin-top: .5rem; }
+.bar > div { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
+
+/* the frame itself: fullscreen, navy behind the photos */
+body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hidden; }
+.frame .layer { position: fixed; inset: 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease, transform var(--tdur, 1.2s) ease; will-change: opacity, transform; background: #000; }
+.frame .layer.show { opacity: 1; }
+.frame .layer .bg { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(38px) brightness(.55); }
+.frame .layer .fg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.frame.fit-cover .fg { object-fit: cover; }
+.frame.fit-cover .bg, .frame.fit-contain .bg { display: none; }
+.frame.fit-contain .layer { background: var(--navy); }
+.frame.tr-slide .layer { transform: translateX(6%); }
+.frame.tr-slide .layer.show { transform: none; }
+.frame.tr-none .layer { transition: none; }
+.frame .overlay { position: fixed; z-index: 4; text-shadow: 0 1px 12px rgba(0,0,0,.9); pointer-events: none; }
+.frame .clock { left: 2.2vmin; bottom: 2vmin; font-family: var(--font-head); font-size: 5vmin; letter-spacing: .02em; }
+.frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-size: 2.2vmin; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); text-align: right; }
+.frame .night { position: fixed; inset: 0; background: #000; z-index: 8; display: none; }
+.frame.is-night .night { display: block; }
+.frame .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: .6rem; padding: 1.2rem 1rem 1.6rem; background: linear-gradient(rgba(11,31,58,0), rgba(11,31,58,.85)); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.frame.show-ui .controls { opacity: 1; pointer-events: auto; }
+.frame .controls button, .frame .controls a { background: rgba(11,31,58,.75); color: var(--stone); border-color: var(--navy-line); min-width: 3.2rem; font-size: 1.15rem; text-align: center; }
+.frame .controls button:hover, .frame .controls a:hover { border-color: var(--gold); color: var(--gold); }
+.frame .empty { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8rem; text-align: center; padding: 2rem; background: var(--navy); }
+.frame .empty img { width: 240px; max-width: 60%; height: auto; }
+.frame .empty h1 { font-family: var(--font-display); font-size: clamp(2rem, 6vw, 4rem); color: var(--stone); margin: 1rem 0 0; }
+.frame .empty p { color: #d5dae3; margin: 0; }
+.frame.hide-cursor, .frame.hide-cursor * { cursor: none; }

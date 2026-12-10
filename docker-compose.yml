@@ -1,0 +1,55 @@
+# SAEM Frame. Deploy with Dockhand (stack from Git) or `docker compose up -d`.
+# Set the variables below in the stack's environment (Dockhand) or in a .env file (see .env.example).
+name: frame
+
+services:
+  frame:
+    image: ghcr.io/mikaelkandreasen/frame:${FRAME_VERSION:-latest}
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    container_name: frame
+    restart: unless-stopped
+    ports:
+      - "${FRAME_PORT:-3070}:3000"
+    environment:
+      TZ: Europe/Copenhagen
+      FRAME_PASSWORD: ${FRAME_PASSWORD:?Set FRAME_PASSWORD in the stack environment}
+      LIBRARY_DIR: /photos
+    volumes:
+      - frame-data:/data
+      - frame-library:/photos:ro
+
+  # Copies a Jottacloud folder to the frame-library volume every SYNC_MINUTES minutes.
+  # Idle (does nothing) until rclone is configured and JOTTA_PATH is set, see README step 4.
+  jotta-sync:
+    image: rclone/rclone:latest
+    container_name: frame-jotta-sync
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    environment:
+      TZ: Europe/Copenhagen
+      JOTTA_PATH: ${JOTTA_PATH:-}
+      SYNC_MINUTES: ${SYNC_MINUTES:-15}
+    volumes:
+      - frame-rclone-config:/config/rclone
+      - frame-library:/photos
+    command:
+      - |
+        while true; do
+          if [ -f /config/rclone/rclone.conf ] && [ -n "$$JOTTA_PATH" ]; then
+            rclone sync "jotta:$$JOTTA_PATH" /photos --ignore-case --include "*.{jpg,jpeg,png,webp,gif,avif}" --transfers 4 --log-level NOTICE || echo "sync failed, will retry"
+          else
+            echo "jotta-sync is idle: configure rclone and set JOTTA_PATH (see README)"
+          fi
+          sleep $$((SYNC_MINUTES * 60))
+        done
+
+volumes:
+  frame-data:
+    name: frame-data
+  frame-library:
+    name: frame-library
+  frame-rclone-config:
+    name: frame-rclone-config

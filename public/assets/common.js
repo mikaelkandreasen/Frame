@@ -1,0 +1,76 @@
+/* Shared helpers: i18n (en/da), DOM builder, API calls, SAEM header. No dependencies. */
+(() => {
+  const LANGS = ['en', 'da'];
+  let lang = 'en';
+  let dict = {};
+
+  const stored = (() => { try { return localStorage.getItem('frame.lang'); } catch { return null; } })();
+  lang = LANGS.includes(stored) ? stored : (navigator.language || 'en').toLowerCase().startsWith('da') ? 'da' : 'en';
+
+  function t(key, vars) {
+    let s = dict[key] ?? key;
+    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
+    return s;
+  }
+
+  function h(tag, attrs = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
+    return el;
+  }
+
+  function applyI18n(root = document) {
+    root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+    root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+    root.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); el.title = t(el.dataset.i18nAria); });
+    document.documentElement.lang = lang;
+  }
+
+  // Logos and fonts live in public/brand and public/fonts (copied from the SAEM kit).
+  // If a logo file is missing, show the word SAEM instead of a broken image.
+  function brandFallback(root = document) {
+    root.querySelectorAll('img[data-brand]').forEach((img) => {
+      const swap = () => { img.replaceWith(h('span', { class: 'wordmark' }, 'SAEM')); };
+      if (img.complete && img.naturalWidth === 0) swap();
+      else img.addEventListener('error', swap, { once: true });
+    });
+  }
+
+  async function api(path, opts = {}) {
+    const init = { method: opts.method || 'GET', headers: { ...(opts.headers || {}) }, body: opts.body };
+    if (opts.json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
+    const res = await fetch(path, init);
+    if (res.status === 401 && !path.startsWith('/api/login')) { location.href = '/login'; throw new Error('unauthorized'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'error'), { code: data.error || 'server_error', status: res.status });
+    return data;
+  }
+
+  async function init() {
+    try { dict = await (await fetch(`/i18n/${lang}.json`)).json(); } catch { dict = {}; }
+    applyI18n();
+    brandFallback();
+  }
+
+  function header(active) {
+    const sel = h('select', { 'aria-label': 'Language', onchange: () => { try { localStorage.setItem('frame.lang', sel.value); } catch { /* private mode */ } location.reload(); } },
+      LANGS.map((l) => h('option', { value: l, selected: l === lang }, l === 'da' ? 'Dansk' : 'English')));
+    const bar = h('header', { class: 'top' },
+      h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM', 'data-brand': true }), h('span', { class: 'product' }, t('app.name'))),
+      h('nav', {},
+        h('a', { href: '/' }, t('nav.frame')),
+        h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, t('nav.admin'))),
+      sel,
+      h('button', { type: 'button', onclick: async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login'; } }, t('nav.logout')));
+    document.getElementById('top')?.replaceWith(bar);
+    brandFallback(bar);
+  }
+
+  window.FR = { t, h, api, init, header, applyI18n, brandFallback, get lang() { return lang; } };
+})();

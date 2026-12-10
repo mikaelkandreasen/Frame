@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#000000">
+  <title>SAEM Frame</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="frame fit-smart tr-fade">
+  <div class="layer" id="layerA"><img class="bg" alt=""><img class="fg" alt=""></div>
+  <div class="layer" id="layerB"><img class="bg" alt=""><img class="fg" alt=""></div>
+  <div class="overlay clock" id="clock" hidden></div>
+  <div class="overlay caption" id="caption" hidden></div>
+  <div class="empty" id="empty" hidden>
+    <img src="/brand/SAEM_logo_reverse.svg" alt="SAEM" data-brand>
+    <h1 data-i18n="frame.empty_title">No photos yet</h1>
+    <p data-i18n="frame.empty_text"></p>
+    <p><a class="btn primary" href="/admin" data-i18n="frame.empty_link">Open management</a></p>
+  </div>
+  <div class="night" id="night"></div>
+  <div class="controls" id="controls">
+    <button type="button" id="prev" data-i18n-aria="frame.prev">&#8249;</button>
+    <button type="button" id="toggle" data-i18n-aria="frame.pause">&#10074;&#10074;</button>
+    <button type="button" id="next" data-i18n-aria="frame.next">&#8250;</button>
+    <button type="button" id="full" data-i18n-aria="frame.fullscreen">&#9974;</button>
+    <a class="btn" href="/admin" data-i18n-aria="frame.manage">&#9881;</a>
+  </div>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/frame.js"></script>
+</body>
+</html>
