@@ -73,6 +73,10 @@ const MIGRATIONS = [
     version: 3,
     sql: `CREATE TABLE favorites (id TEXT PRIMARY KEY, by TEXT, at INTEGER NOT NULL);`,
   },
+  {
+    version: 4,
+    sql: `ALTER TABLE users ADD COLUMN album TEXT;`, // JSON, see album.js; NULL = all photos
+  },
 ];
 
 function openDb(file) {

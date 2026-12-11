@@ -184,5 +184,12 @@
   "dups.found": "{n} phone photos also seem to be in the Jottacloud folder.",
   "dups.delete": "Delete the phone copies",
   "dups.confirm": "Delete {n} phone copies? The Jottacloud photos are not touched.",
-  "admin.hide_duplicates": "Hide phone copies of photos that are also in the Jottacloud folder"
+  "admin.hide_duplicates": "Hide phone copies of photos that are also in the Jottacloud folder",
+  "users.selection": "Photos",
+  "users.selection_n": "Photos: {n} selected",
+  "users.selection_help": "Choose which photos this frame shows. Folders are the top-level folders of the Jottacloud copy.",
+  "users.selection_all": "All photos",
+  "users.selection_chosen": "Only the selected:",
+  "users.selection_uploads": "Photos added from phones ({n})",
+  "users.selection_root": "(loose photos)"
 }

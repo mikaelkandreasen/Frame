@@ -611,3 +611,36 @@ test('possible duplicates: a phone copy with the same date taken as a Jottacloud
   await call('DELETE', '/api/uploads');
   await call('POST', '/api/rescan');
 });
+
+test('frame selection: a frame account only gets its chosen folders and/or phone photos in the slideshow', async () => {
+  const dir = path.join(app.cfg.libraryDir, 'Ferie 2026');
+  fs.mkdirSync(path.join(app.cfg.libraryDir, 'Jul'), { recursive: true });
+  fs.writeFileSync(path.join(app.cfg.libraryDir, 'Jul', 'j.jpg'), Buffer.concat([JPEG, Buffer.from('jul')]));
+  const phone = await (await call('PUT', '/api/upload?name=p.jpg', Buffer.concat([JPEG, Buffer.from('phone')]))).json();
+  await call('POST', '/api/rescan');
+  const tv = await makeUser('Selskærm', 'viewer');
+  const names = async (u = '/api/photos?frame=1') => (await (await call('GET', u, null, { cookie: tv.cookie })).json()).photos.map((p) => p.name).sort();
+  const all = await names();
+  assert.ok(all.includes('j.jpg') && all.includes('a.JPG') && all.includes(phone.name));
+
+  const set = (album) => call('PATCH', `/api/users/${tv.id}`, { album });
+  assert.equal((await set({ folders: ['Jul'], uploads: false })).status, 200);
+  assert.deepEqual(await names(), ['j.jpg']);
+  assert.deepEqual((await names('/api/photos')).length, all.length); // the gallery still sees everything
+  await set({ folders: ['Jul'], uploads: true });
+  assert.deepEqual(await names(), ['j.jpg', phone.name].sort());
+  await set({ folders: [], uploads: false });
+  assert.deepEqual(await names(), []); // an empty selection shows nothing
+  assert.deepEqual((await (await call('GET', '/api/users')).json()).find((u) => u.id === tv.id).album, { folders: [], uploads: false });
+  await set({ folders: ['x', 5, '', 'x'], uploads: 1 });
+  assert.deepEqual((await (await call('GET', '/api/users')).json()).find((u) => u.id === tv.id).album, { folders: ['x'], uploads: true });
+  await set(null);
+  assert.equal((await names()).length, all.length); // null = everything again
+  const folders = await (await call('GET', '/api/folders')).json();
+  assert.ok(folders.folders.some((f) => f.name === 'Jul' && f.count === 1) && folders.uploads >= 1);
+  assert.equal((await call('GET', '/api/folders', null, { cookie: tv.cookie })).status, 403);
+  assert.ok(dir);
+  fs.rmSync(path.join(app.cfg.libraryDir, 'Jul'), { recursive: true });
+  await call('DELETE', '/api/uploads');
+  await call('POST', '/api/rescan');
+});

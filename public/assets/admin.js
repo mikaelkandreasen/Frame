@@ -162,10 +162,32 @@
         h('td', {}, roleSel),
         h('td', { class: u.active ? 'ok' : 'error' }, u.active ? t('users.active') : t('users.disabled')),
         h('td', { class: 'actions' }, editable ? [
+          u.role === 'viewer' ? [h('button', { type: 'button', onclick: () => openSelection(u) }, u.album ? t('users.selection_n', { n: u.album.folders.length + (u.album.uploads ? 1 : 0) }) : t('users.selection')), ' '] : null,
           h('button', { type: 'button', onclick: () => patch(u, { active: !u.active }) }, u.active ? t('users.disable') : t('users.enable')), ' ',
           h('button', { type: 'button', onclick: () => { const pw = prompt(t('users.reset_prompt', { name: u.name })); if (pw) patch(u, { password: pw }); } }, t('users.reset')),
         ] : null));
     });
+    async function openSelection(u) {
+      const f = await api('/api/folders');
+      const all = h('input', { type: 'radio', name: 'sel', checked: !u.album });
+      const some = h('input', { type: 'radio', name: 'sel', checked: !!u.album });
+      const boxes = f.folders.map((x) => [x.name, h('input', { type: 'checkbox', checked: !!u.album?.folders.includes(x.name) })]);
+      const up = h('input', { type: 'checkbox', checked: !!u.album?.uploads });
+      const panel = h('form', { class: 'selection' },
+        h('h3', {}, `${t('users.selection')}: ${u.name}`), h('p', { class: 'muted' }, t('users.selection_help')),
+        h('label', { class: 'check' }, all, t('users.selection_all')),
+        h('label', { class: 'check' }, some, t('users.selection_chosen')),
+        h('div', { class: 'folders' },
+          boxes.map(([name, box]) => h('label', { class: 'check' }, box, `${name === '/' ? t('users.selection_root') : name} (${f.folders.find((x) => x.name === name).count})`)),
+          h('label', { class: 'check' }, up, t('users.selection_uploads', { n: f.uploads }))),
+        h('p', {}, h('button', { class: 'primary', type: 'submit' }, t('admin.save')), ' ', h('button', { type: 'button', onclick: () => panel.remove() }, t('gallery.close'))));
+      panel.addEventListener('submit', (e) => {
+        e.preventDefault();
+        patch(u, { album: all.checked ? null : { folders: boxes.filter(([, b]) => b.checked).map(([n]) => n), uploads: up.checked } });
+      });
+      $('users').querySelector('.selection')?.remove();
+      $('users').append(panel);
+    }
     const nameIn = h('input', { id: 'u-name', required: true, autocomplete: 'off', 'aria-label': t('users.name'), placeholder: t('users.name') });
     const roleIn = h('select', { id: 'u-role', 'aria-label': t('users.role') }, roles.map((r) => h('option', { value: r, selected: r === 'family' }, t(`role.${r}`))));
     const pwIn = h('input', { id: 'u-pw', type: 'password', required: true, minlength: 10, autocomplete: 'new-password', 'aria-label': t('users.password'), placeholder: t('users.password') });

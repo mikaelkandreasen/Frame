@@ -145,7 +145,7 @@
   }
 
   async function refresh() {
-    const d = await api('/api/photos');
+    const d = await api('/api/photos?frame=1');
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
     const prevOrder = settings?.order;

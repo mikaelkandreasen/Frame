@@ -143,3 +143,5 @@ td.actions { white-space: nowrap; text-align: right; }
 .thumbs figure .row button { position: static; }
 .gallery figure { position: relative; }
 .gallery .star { position: absolute; top: 4px; right: 6px; color: var(--gold); text-shadow: 0 0 3px #000; font-size: 1.1rem; pointer-events: none; }
+.selection { margin-top: 1rem; padding: .8rem; background: var(--sand); border-radius: var(--radius); }
+.selection .folders { margin: .4rem 0 .4rem 1.4rem; max-height: 16rem; overflow: auto; }

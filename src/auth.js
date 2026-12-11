@@ -1,4 +1,5 @@
 'use strict';
+const { normalizeAlbum } = require('./album');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const U = require('./util');
@@ -28,7 +29,11 @@ async function verifyPassword(password, stored) {
 }
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const publicUser = (u) => ({ id: u.id, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at, createdBy: u.created_by });
+const publicUser = (u) => {
+  let album = null;
+  try { album = normalizeAlbum(JSON.parse(u.album)); } catch { /* no selection */ }
+  return { id: u.id, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at, createdBy: u.created_by, album };
+};
 
 function createAuth(db) {
   const q = {
@@ -111,7 +116,8 @@ function createAuth(db) {
       if (String(patch.password).length < MIN_PASSWORD) throw U.httpError(400, 'password_too_short');
       hash = await hashPassword(patch.password);
     }
-    db.prepare('UPDATE users SET role = ?, active = ?, pw_hash = ? WHERE id = ?').run(role, active, hash, id);
+    const album = patch.album === undefined ? u.album : JSON.stringify(normalizeAlbum(patch.album));
+    db.prepare('UPDATE users SET role = ?, active = ?, pw_hash = ?, album = ? WHERE id = ?').run(role, active, hash, album, id);
     // a new password, a lower role or a disabled account ends all sessions of that user
     if (patch.password !== undefined || role !== u.role || !active) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     return publicUser(q.byId.get(id));

@@ -10,6 +10,7 @@ const { createSettings } = require('./settings');
 const { createLibrary } = require('./library');
 const { createDates } = require('./dates');
 const { createThrottle } = require('./throttle');
+const { inAlbum, topFolder } = require('./album');
 const pkg = require('../package.json');
 
 const MIME = {
@@ -360,12 +361,14 @@ function createApp(opts = {}) {
       need(ALL);
       dates.enrich().catch(() => {});
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
+      // The slideshow asks with ?frame=1 and then only gets the photos selected for this frame account (see album.js).
+      const album = url.searchParams.get('frame') ? auth.getUser(me.id)?.album : null;
       const hideSet = settings.get().hideDuplicates ? new Set(findDuplicates().map((d) => d.upload.id)) : null;
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       return U.sendJson(res, 200, {
         version: pkg.version,
         settings: settings.get(),
-        photos: lib.all().filter((x) => !hideSet || !hideSet.has(x.id)).map((x) => ({
+        photos: lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => ({
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
@@ -569,6 +572,12 @@ function createApp(opts = {}) {
       return U.sendJson(res, 200, { rejected: rows.length });
     }
 
+    if (m === 'GET' && p === '/api/folders') {
+      need(ADMIN);
+      const f = new Map();
+      for (const x of lib.all()) if (x.source === 'library') f.set(topFolder(x), (f.get(topFolder(x)) || 0) + 1);
+      return U.sendJson(res, 200, { uploads: lib.all().filter((x) => x.source === 'upload').length, folders: [...f].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)) });
+    }
     if (m === 'GET' && p === '/api/duplicates') {
       need(ADMIN);
       dates.enrich().catch(() => {});
@@ -633,8 +642,8 @@ function createApp(opts = {}) {
       const b = await parseBody(req);
       if (me.role !== 'owner' && (!LOWER.includes(target.role) || (b.role !== undefined && !LOWER.includes(b.role)))) throw U.httpError(403, 'forbidden');
       if (target.id === me.id && (b.role !== undefined || b.active !== undefined)) throw U.httpError(409, 'own_account');
-      const u = await auth.updateUser(target.id, { role: b.role, active: b.active, password: b.password });
-      audit(me, 'user_update', `${u.name}: ${[b.role !== undefined && `role ${u.role}`, b.active !== undefined && (u.active ? 'enabled' : 'disabled'), b.password !== undefined && 'new password'].filter(Boolean).join(', ')}`, ip);
+      const u = await auth.updateUser(target.id, { role: b.role, active: b.active, password: b.password, album: b.album });
+      audit(me, 'user_update', `${u.name}: ${[b.role !== undefined && `role ${u.role}`, b.active !== undefined && (u.active ? 'enabled' : 'disabled'), b.password !== undefined && 'new password', b.album !== undefined && 'photo selection'].filter(Boolean).join(', ')}`, ip);
       return U.sendJson(res, 200, u);
     }
 

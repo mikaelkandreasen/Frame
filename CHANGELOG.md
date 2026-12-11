@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0] - 2026-12-11
+
+### Added
+- **Several frames with their own photos.** Each frame account (role *Frame screen*) can be limited to chosen top-level
+  Jottacloud folders and/or the photos added from phones (*Users > Photos*). Default is all photos. The slideshow
+  asks the server for its own selection; the gallery and management pages still show everything. An empty selection
+  shows an empty frame. It is a selection, not access control: any signed-in account can still open any photo by its address.
+- Database migration 4 (adds the selection to users). Nothing is lost on upgrade.
+
+### Fixed
+- Nested lists of buttons in the management page were printed as text instead of buttons.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

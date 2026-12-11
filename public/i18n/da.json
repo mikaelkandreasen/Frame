@@ -184,5 +184,12 @@
   "dups.found": "{n} telefonbilleder ser også ud til at ligge i Jottacloud-mappen.",
   "dups.delete": "Slet telefonkopierne",
   "dups.confirm": "Slet {n} telefonkopier? Billederne i Jottacloud røres ikke.",
-  "admin.hide_duplicates": "Skjul telefonkopier af billeder, der også ligger i Jottacloud-mappen"
+  "admin.hide_duplicates": "Skjul telefonkopier af billeder, der også ligger i Jottacloud-mappen",
+  "users.selection": "Billeder",
+  "users.selection_n": "Billeder: {n} valgt",
+  "users.selection_help": "Vælg, hvilke billeder denne ramme viser. Mapperne er øverste niveau i Jottacloud-kopien.",
+  "users.selection_all": "Alle billeder",
+  "users.selection_chosen": "Kun de valgte:",
+  "users.selection_uploads": "Billeder tilføjet fra telefoner ({n})",
+  "users.selection_root": "(løse billeder)"
 }

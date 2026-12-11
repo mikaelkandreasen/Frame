@@ -57,6 +57,9 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
   disabled at any time. **Behind Cloudflare Access** the paths `/g/*` and `/api/guest/*` must be reachable without login:
   add an Access application (or policy) with action *Bypass* for `frame.example.com/g/*` and `frame.example.com/api/guest/*`.
   Everything else stays behind Access and the Frame login.
+- **One selection per frame.** Create a *Frame screen* account for each screen. In *Users*, press *Photos* on that account
+  and choose which Jottacloud folders (top level) and/or phone photos it shows. Slideshow settings, favourites and the
+  night mode are shared by all frames.
 - **Favourites.** Open a photo in the gallery and press the star. *Settings > Favourites on the frame* chooses whether
   they are shown more often or exclusively.
 - Under *Devices* you see where each account is signed in and can sign a device out. *Activity* shows the latest
@@ -104,7 +107,7 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   Jottacloud folder is slow, after that they come from the cache.
 - Passwords are hashed with scrypt (Node 22 has no built-in Argon2id and the app has no npm dependencies; scrypt is
   accepted by OWASP). Owner and admin sessions last 7 days, family 30, frame (viewer) accounts 365.
-- Not built yet: albums and several frames with their own selection, HEIC, Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
+- Not built yet: free-form albums (frames pick top-level Jottacloud folders), HEIC, Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
   modified client could send an unshrunk (but still valid, size-limited) image; it still has to be approved by you.
 
 ## Backup
