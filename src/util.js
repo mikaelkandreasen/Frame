@@ -37,7 +37,7 @@ async function readJson(req, max = 64 * 1024) {
 }
 
 // Detects the image type from magic bytes. Only formats every modern browser can show.
-// HEIC is deliberately not accepted (Chrome cannot show it).
+// HEIC is recognised here; the server converts it to JPEG (see heic.js).
 function imageKind(buf) {
   if (buf.length < 16) return null;
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
@@ -45,6 +45,7 @@ function imageKind(buf) {
   if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
   if (buf.subarray(0, 3).toString('latin1') === 'GIF') return 'gif';
   if (buf.subarray(4, 8).toString('latin1') === 'ftyp' && buf.subarray(8, 12).toString('latin1') === 'avif') return 'avif';
+  if (buf.subarray(4, 8).toString('latin1') === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)$/.test(buf.subarray(8, 12).toString('latin1'))) return 'heic';
   return null;
 }
 

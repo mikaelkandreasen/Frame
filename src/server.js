@@ -9,6 +9,8 @@ const { createAuth, ROLES } = require('./auth');
 const { createSettings } = require('./settings');
 const { createLibrary } = require('./library');
 const { createDates } = require('./dates');
+const { createHeic } = require('./heic');
+const { createCalendar } = require('./calendar');
 const { createThrottle } = require('./throttle');
 const { inAlbum, topFolder } = require('./album');
 const pkg = require('../package.json');
@@ -65,8 +67,27 @@ function createApp(opts = {}) {
   const auth = createAuth(db);
   const throttle = createThrottle(db);
   const settings = createSettings(cfg.dataDir);
-  const lib = createLibrary({ uploadsDir, libraryDir: cfg.libraryDir });
-  const dates = createDates(db, lib);
+  // HEIC (iPhone) photos are converted to JPEG by an external tool; without one they are left out of the library.
+  const heic = createHeic({ dir: path.join(cfg.dataDir, 'heic'), converter: opts.heicConverter ?? process.env.HEIC_CONVERTER });
+  const lib = createLibrary({ uploadsDir, libraryDir: cfg.libraryDir, extraExt: heic.available() ? ['.heic', '.heif'] : [] });
+  const dates = createDates(db, lib, heic);
+  const calendar = createCalendar({ settings, tz: process.env.TZ || 'Europe/Copenhagen' });
+  const isHeic = (hit) => /\.(heic|heif)$/i.test(hit.abs);
+  const heicKey = (id, hit) => heic.keyOf(id, hit.st.size, Math.round(hit.st.mtimeMs));
+  let warming = false;
+  // Converts the HEIC photos of the library one by one in the background, so the slideshow never waits for a conversion.
+  async function warmHeic() {
+    if (warming || !heic.available()) return;
+    warming = true;
+    try {
+      for (const p of lib.all().filter((x) => x.source === 'library' && /\.(heic|heif)$/i.test(x.name))) {
+        const hit = lib.resolve(p.id);
+        if (!hit) continue;
+        try { await heic.convertFile(hit.abs, heicKey(p.id, hit)); } catch { /* unreadable file: skipped, tried again later */ }
+      }
+    } finally { warming = false; }
+    dates.enrich().catch(() => {});
+  }
 
   // ---- first start: the owner account gets the password from FRAME_PASSWORD (the old single login)
   const ready = (async () => {
@@ -134,6 +155,7 @@ function createApp(opts = {}) {
     const all = lib.all();
     if (!all.length) return 0;
     const keep = new Set(all.map((p) => thumbName(p.id, p.size, p.mtime)));
+    heic.prune(new Set(all.filter((p) => p.source === 'library' && /\.(heic|heif)$/i.test(p.name)).map((p) => heic.keyOf(p.id, p.size, p.mtime))));
     let removed = 0;
     for (const f of fs.readdirSync(thumbsDir)) {
       if (!keep.has(f)) { rmQuiet(path.join(thumbsDir, f)); removed++; }
@@ -180,9 +202,21 @@ function createApp(opts = {}) {
     sendFile(res, path.join(cfg.publicDir, dir, file), { 'Cache-Control': cache });
   }
 
-  function servePhoto(req, res, id) {
+  async function servePhoto(req, res, id) {
     const hit = lib.resolve(id);
     if (!hit) throw U.httpError(404, 'not_found');
+    if (isHeic(hit)) {
+      // served as the converted JPEG
+      const jpg = await heic.convertFile(hit.abs, heicKey(id, hit));
+      const st = fs.statSync(jpg);
+      const tag = `"h${st.size}-${Math.round(st.mtimeMs)}"`;
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); res.end(); return; }
+      res.writeHead(200, { ETag: tag, 'Cache-Control': 'private, max-age=604800', 'Content-Type': 'image/jpeg', 'Content-Length': st.size });
+      const rs = fs.createReadStream(jpg);
+      rs.on('error', () => res.destroy());
+      rs.pipe(res);
+      return;
+    }
     const etag = `"${hit.st.size}-${Math.round(hit.st.mtimeMs)}"`;
     const base = { ETag: etag, 'Cache-Control': 'private, max-age=604800' };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, base); res.end(); return; }
@@ -238,6 +272,7 @@ function createApp(opts = {}) {
       disk,
       sync: readSyncStatus(),
       pending: db.prepare('SELECT COUNT(*) AS n FROM pending').get().n,
+      heic: { available: heic.available(), converter: heic.name },
     };
   }
 
@@ -254,6 +289,13 @@ function createApp(opts = {}) {
       if (hit) out.push({ upload: u, library: hit[0] });
     }
     return out;
+  }
+
+  // Calendar feed addresses can contain a secret: only admins get them. The frame only learns whether the calendar is on.
+  function publicSettings(role) {
+    const s = settings.get();
+    if (ADMIN.includes(role)) return s;
+    return { ...s, calendar: { enabled: s.calendar.enabled, feeds: s.calendar.feeds.map((f) => ({ name: f.name })) } };
   }
 
   const parseBody = async (req) => U.readJson(req);
@@ -289,9 +331,10 @@ function createApp(opts = {}) {
         throttle.hit(`gup:${ip}`);
         const inbox = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM pending').get();
         if (inbox.n >= PENDING_MAX_FILES || inbox.bytes >= PENDING_MAX_BYTES) throw U.httpError(507, 'inbox_full');
-        const buf = await U.readBody(req, UPLOAD_MAX);
-        const kind = U.imageKind(buf);
+        let buf = await U.readBody(req, UPLOAD_MAX);
+        let kind = U.imageKind(buf);
         if (!kind) throw U.httpError(400, 'invalid_image');
+        if (kind === 'heic') { buf = await heic.convertBuffer(buf); kind = 'jpg'; }
         ensureHashes();
         const h = sha(buf);
         if ((byHash.has(h) && fs.existsSync(path.join(uploadsDir, byHash.get(h)))) || db.prepare('SELECT 1 FROM pending WHERE hash = ?').get(h)) {
@@ -360,6 +403,7 @@ function createApp(opts = {}) {
     if (m === 'GET' && p === '/api/photos') {
       need(ALL);
       dates.enrich().catch(() => {});
+      warmHeic();
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
       // The slideshow asks with ?frame=1 and then only gets the photos selected for this frame account (see album.js).
       const album = url.searchParams.get('frame') ? auth.getUser(me.id)?.album : null;
@@ -367,7 +411,7 @@ function createApp(opts = {}) {
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       return U.sendJson(res, 200, {
         version: pkg.version,
-        settings: settings.get(),
+        settings: publicSettings(me.role),
         photos: lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => ({
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
@@ -409,9 +453,10 @@ function createApp(opts = {}) {
 
     if (m === 'PUT' && p === '/api/upload') {
       need(MEDIA);
-      const buf = await U.readBody(req, UPLOAD_MAX);
-      const kind = U.imageKind(buf);
+      let buf = await U.readBody(req, UPLOAD_MAX);
+      let kind = U.imageKind(buf);
       if (!kind) throw U.httpError(400, 'invalid_image');
+      if (kind === 'heic') { buf = await heic.convertBuffer(buf); kind = 'jpg'; }
       ensureHashes();
       const h = sha(buf);
       const same = byHash.get(h);
@@ -572,6 +617,20 @@ function createApp(opts = {}) {
       return U.sendJson(res, 200, { rejected: rows.length });
     }
 
+    if (m === 'GET' && p === '/api/calendar') {
+      need(ALL);
+      if (!settings.get().calendar.enabled) throw U.httpError(404, 'not_found');
+      const f = url.searchParams.get('from');
+      const t = url.searchParams.get('to');
+      const ok = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+      if (!ok(f) || !ok(t)) throw U.httpError(400, 'invalid_range');
+      const [fy, fm, fd] = f.split('-').map(Number);
+      const [ty, tm, td] = t.split('-').map(Number);
+      const fromMs = calendar.dayStartMs(fy, fm, fd);
+      const toMs = calendar.dayStartMs(ty, tm, td);
+      if (!(toMs > fromMs) || toMs - fromMs > 70 * 86400000) throw U.httpError(400, 'invalid_range');
+      return U.sendJson(res, 200, { tz: calendar.zone, ...(await calendar.events(fromMs, toMs)) });
+    }
     if (m === 'GET' && p === '/api/folders') {
       need(ADMIN);
       const f = new Map();
@@ -620,7 +679,8 @@ function createApp(opts = {}) {
     if (m === 'PUT' && p === '/api/settings') {
       need(ADMIN);
       const s = settings.set(await parseBody(req));
-      audit(me, 'settings', JSON.stringify(s), ip);
+      calendar.forget();
+      audit(me, 'settings', JSON.stringify({ ...s, calendar: { enabled: s.calendar.enabled, feeds: s.calendar.feeds.length } }), ip); // feed addresses can be secret: not logged
       return U.sendJson(res, 200, s);
     }
 

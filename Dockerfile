@@ -14,6 +14,9 @@ COPY public ./public
 ARG GIT_SHA=dev
 ENV GIT_SHA=$GIT_SHA
 
+# HEIC (iPhone) photos are converted to JPEG with heif-convert
+RUN apk add --no-cache libheif-tools
+
 RUN mkdir -p /data /photos && chown -R node:node /data /app
 USER node
 VOLUME /data

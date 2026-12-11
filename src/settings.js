@@ -10,6 +10,7 @@ const DEFAULTS = {
   showClock: false,
   showCaption: false,
   hideDuplicates: false, // hide phone copies of photos that are also in the Jottacloud folder
+  calendar: { enabled: true, feeds: [] }, // swipe up on the frame opens the calendar; feeds = iCalendar URLs
   favorites: 'off', // off | more (favourites are shown three times as often) | only
   onThisDay: false, // show photos from today's date in earlier years first
   night: { enabled: false, from: '22:00', to: '07:00' },
@@ -17,6 +18,17 @@ const DEFAULTS = {
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+
+const FEED_URL = /^(https?|webcal):\/\/[^\s]+$/i;
+function normalizeCalendar(input, base) {
+  const c = input && typeof input === 'object' ? input : {};
+  let feeds = base.feeds;
+  if (Array.isArray(c.feeds)) {
+    feeds = c.feeds.filter((f) => f && typeof f.url === 'string' && FEED_URL.test(f.url.trim()) && f.url.length <= 600).slice(0, 6)
+      .map((f) => ({ name: String(f.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || 'Calendar', url: f.url.trim() }));
+  }
+  return { enabled: typeof c.enabled === 'boolean' ? c.enabled : base.enabled, feeds };
+}
 
 function normalize(input = {}, base = DEFAULTS) {
   const n = input.night || {};
@@ -30,6 +42,7 @@ function normalize(input = {}, base = DEFAULTS) {
     showClock: typeof input.showClock === 'boolean' ? input.showClock : base.showClock,
     showCaption: typeof input.showCaption === 'boolean' ? input.showCaption : base.showCaption,
     hideDuplicates: typeof input.hideDuplicates === 'boolean' ? input.hideDuplicates : base.hideDuplicates,
+    calendar: normalizeCalendar(input.calendar, base.calendar),
     favorites: pick(input.favorites ?? base.favorites, ['off', 'more', 'only'], DEFAULTS.favorites),
     onThisDay: typeof input.onThisDay === 'boolean' ? input.onThisDay : base.onThisDay,
     night: {

@@ -96,6 +96,7 @@
 
   async function advance(dir) {
     clearTimeout(timer);
+    if (window.FRcal?.isOpen) return; // the slideshow waits while the calendar is open
     if (!order.length) return;
     for (let tries = 0; tries < Math.min(order.length, 5); tries++) {
       pos = (pos + dir + order.length) % order.length;
@@ -121,6 +122,7 @@
     body.classList.add(`fit-${settings.fit}`, `tr-${settings.transition}`);
     document.documentElement.style.setProperty('--tdur', settings.transition === 'none' ? '0s' : '1.2s');
     $('clock').hidden = !settings.showClock;
+    window.FRcal?.setEnabled(settings.calendar?.enabled !== false);
     if (shown) caption(shown);
     updateClock();
     checkNight();
@@ -204,6 +206,7 @@
     showUI();
   });
 
+  window.addEventListener('cal:close', () => { if (!paused) advance(1); });
   setInterval(updateClock, 10000);
   setInterval(checkNight, 30000);
   setInterval(() => refresh().catch(() => {}), 60000);

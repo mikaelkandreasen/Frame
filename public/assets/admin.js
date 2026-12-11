@@ -33,6 +33,7 @@
       h('p', { class: 'muted' }, t('admin.from_uploads', { n: s.uploads }), ' · ', t('admin.from_library', { n: s.library })),
       s.newest ? h('p', { class: 'muted' }, t('admin.newest', { date: new Date(s.newest).toLocaleDateString(FR.lang, { day: 'numeric', month: 'long', year: 'numeric' }) })) : null,
       !s.libraryMounted ? h('p', { class: 'error' }, t('admin.library_missing')) : null,
+      h('p', { class: s.heic.available ? 'muted' : 'error' }, s.heic.available ? t('admin.heic_ok', { tool: s.heic.converter }) : t('admin.heic_missing')),
       h('h3', {}, t('admin.sync')), syncLine,
       s.disk ? h('p', { class: 'muted' }, t('admin.disk', { free: fmtBytes(s.disk.free), total: fmtBytes(s.disk.total) })) : null,
       h('p', { class: 'muted' }, t('admin.sizes', { lib: fmtBytes(s.bytes.library), up: fmtBytes(s.bytes.uploads), th: fmtBytes(s.bytes.thumbs) })),
@@ -119,6 +120,11 @@
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-clock', checked: s.showClock }), t('admin.show_clock')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cap', checked: s.showCaption }), t('admin.show_caption')),
       h('div', {}, h('label', { for: 's-fav' }, t('admin.favorites')), sel('s-fav', ['off', 'more', 'only'], s.favorites, 'admin.favorites')),
+      h('h3', {}, t('admin.calendar')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cal', checked: s.calendar.enabled }), t('admin.calendar_enabled')),
+      h('label', { for: 's-feeds' }, t('admin.calendar_feeds')),
+      h('textarea', { id: 's-feeds', rows: 3, spellcheck: 'false', placeholder: 'Familie | https://calendar.google.com/calendar/ical/.../basic.ics' }, s.calendar.feeds.map((f) => `${f.name} | ${f.url}`).join('\n')),
+      h('p', { class: 'muted' }, t('admin.calendar_help')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-hide', checked: s.hideDuplicates }), t('admin.hide_duplicates')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-otd', checked: s.onThisDay }), t('admin.on_this_day')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-night', checked: s.night.enabled }), t('admin.night')),
@@ -132,6 +138,7 @@
         await api('/api/settings', { method: 'PUT', json: {
           intervalSec: Number($('s-int').value), transition: $('s-tr').value, fit: $('s-fit').value, order: $('s-ord').value,
           showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, hideDuplicates: $('s-hide').checked,
+          calendar: { enabled: $('s-cal').checked, feeds: $('s-feeds').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf('|'); return i < 0 ? { name: '', url: l } : { name: l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; }) },
           night: { enabled: $('s-night').checked, from: $('s-from').value, to: $('s-to').value },
         } });
         msg.className = 'ok';

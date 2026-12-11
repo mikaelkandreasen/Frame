@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0] - 2026-12-11
+
+### Added
+- **HEIC / HEIF (iPhone photos).** The server converts them to JPEG with an external tool: `heif-convert` (installed in the
+  Docker image from the Alpine package `libheif-tools`), else ImageMagick (`magick` / `convert`), or the program named in
+  `HEIC_CONVERTER` (called as `tool input output.jpg`). HEIC photos in the Jottacloud folder are shown, converted once in the
+  background and cached in `/data/heic` (the originals are never touched). HEIC photos added from phones or guest links are
+  converted when they arrive and stored as JPEG. The date taken is read from the converted JPEG. Without a converter, HEIC files
+  in the library are not listed (they would only show errors) and uploads are refused with a clear message. The management
+  page says which converter is in use.
+- **Calendar on the frame.** Swipe up on the picture (or press the calendar button, or the C key) to open a month view with
+  week numbers and the day's events plus the next 7 days. Swipe down on the top edge, press x or Escape to go back; it also
+  closes after 2 minutes, and the slideshow waits while it is open. Calendars are iCalendar addresses (Google Calendar's
+  secret iCal address, a shared iCloud calendar, any `.ics`/`webcal://` address) added in the management page under
+  *Settings*; the server reads them (cached 10 minutes) and understands time zones, all-day events, daily/weekly/monthly/yearly
+  repeats, exceptions, moved and cancelled occurrences. The addresses are only visible to admins and are not written to the
+  activity log.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

@@ -58,7 +58,7 @@ before(async () => {
   fs.writeFileSync(path.join(lib, 'Ferie 2026', 'notes.txt'), 'x');
   fs.writeFileSync(path.join(lib, 'Ferie 2026', '.hidden.jpg'), JPEG);
   fs.writeFileSync(path.join(lib, '@eaDir', 'thumb.jpg'), JPEG);
-  app = createApp({ port: 0, dataDir: path.join(tmp, 'data'), libraryDir: lib, password: OWNER_PW });
+  app = createApp({ port: 0, dataDir: path.join(tmp, 'data'), libraryDir: lib, password: OWNER_PW, heicConverter: 'none' });
   base = `http://127.0.0.1:${await app.listen()}`;
 });
 after(async () => { await app.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
@@ -126,7 +126,7 @@ test('path traversal is refused', async () => {
 
 test('upload: validates, records who added it and the date taken, serves, deletes', async () => {
   assert.equal((await call('PUT', '/api/upload?name=a.jpg', Buffer.from('this is not an image at all'))).status, 400);
-  assert.equal((await call('PUT', '/api/upload?name=a.heic', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(20)]))).status, 400);
+  assert.equal((await call('PUT', '/api/upload?name=a.heic', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(20)]))).status, 415); // no converter installed in this test app
   assert.equal((await call('PUT', '/api/upload?name=a.jpg', JPEG, { cookie: '' })).status, 401);
 
   const taken = Date.UTC(2020, 5, 1, 12, 0, 0);
@@ -379,7 +379,7 @@ test('every i18n key used by the pages exists in en and da', () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(da).sort());
   const used = new Set();
   const dir = path.join(__dirname, '..', 'public');
-  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'pages/gallery.html', 'pages/guest.html', 'assets/guest.js', 'assets/gallery.js', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
+  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'pages/gallery.html', 'pages/guest.html', 'assets/guest.js', 'assets/calendar.js', 'assets/gallery.js', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of text.matchAll(/data-i18n(?:-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
     for (const m of text.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
@@ -441,7 +441,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
@@ -643,4 +643,152 @@ test('frame selection: a frame account only gets its chosen folders and/or phone
   fs.rmSync(path.join(app.cfg.libraryDir, 'Jul'), { recursive: true });
   await call('DELETE', '/api/uploads');
   await call('POST', '/api/rescan');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(40, 1)]);
+
+async function heicApp(name, script) {
+  const base = path.join(tmp, name);
+  fs.mkdirSync(path.join(base, 'lib', 'iPhone'), { recursive: true });
+  const fake = path.join(base, 'fake-convert.sh');
+  fs.writeFileSync(path.join(base, 'fixture.jpg'), jpegWithExif('2017:03:04 05:06:07'));
+  fs.writeFileSync(fake, script(base), { mode: 0o755 });
+  const a = createApp({ port: 0, dataDir: path.join(base, 'data'), libraryDir: path.join(base, 'lib'), password: OWNER_PW, heicConverter: fake });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  const ck = (await login('owner', OWNER_PW, url)).cookie;
+  const get = (u, extra = {}) => fetch(url + u, { headers: { cookie: ck, ...extra } });
+  return { a, url, ck, base, get };
+}
+
+test('HEIC: library photos are converted to JPEG once (cached), dated from EXIF and uploads are stored as JPEG', async () => {
+  const h = await heicApp('heic1', (b) => `#!/bin/sh\necho x >> "${b}/calls.log"\ncp "${b}/fixture.jpg" "$2"\n`);
+  fs.writeFileSync(path.join(h.base, 'lib', 'iPhone', 'IMG_0001.HEIC'), HEIC);
+  const list = async () => (await (await h.get('/api/photos')).json()).photos;
+  const photo = (await list()).find((p) => p.name === 'IMG_0001.HEIC');
+  assert.ok(photo, 'HEIC file is in the library when a converter exists');
+  const r = await h.get(`/photo/${encodeURIComponent(photo.id)}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await r.arrayBuffer()).equals(fs.readFileSync(path.join(h.base, 'fixture.jpg'))));
+  assert.equal((await h.get(`/photo/${encodeURIComponent(photo.id)}`, { 'If-None-Match': r.headers.get('etag') })).status, 304);
+  await h.get(`/photo/${encodeURIComponent(photo.id)}`);
+  assert.equal(fs.readFileSync(path.join(h.base, 'calls.log'), 'utf8').trim().split('\n').length, 1); // converted only once
+  // the date is read from the converted JPEG
+  await h.get('/api/status');
+  let date;
+  for (let i = 0; i < 40; i++) { date = (await list()).find((p) => p.name === 'IMG_0001.HEIC').date; if (date === new Date(2017, 2, 4, 5, 6, 7).getTime()) break; await new Promise((x) => setTimeout(x, 50)); }
+  assert.equal(date, new Date(2017, 2, 4, 5, 6, 7).getTime());
+  assert.equal((await (await h.get('/api/status')).json()).heic.available, true);
+
+  // an uploaded HEIC is converted at once and stored as JPEG
+  const up = await fetch(`${h.url}/api/upload?name=${encodeURIComponent('IMG_9.HEIC')}`, { method: 'PUT', headers: { cookie: h.ck }, body: HEIC });
+  assert.equal(up.status, 201);
+  const { name } = await up.json();
+  assert.match(name, /\.jpg$/);
+  assert.ok(fs.readFileSync(path.join(h.base, 'data', 'uploads', name)).subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])));
+  assert.deepEqual(fs.readdirSync(path.join(h.base, 'data', 'heic')).filter((f) => /\.(in\.heic|out\.jpg)$/.test(f)), []); // no temp files left
+
+  // the cache is cleaned when the HEIC file is gone
+  fs.rmSync(path.join(h.base, 'lib', 'iPhone', 'IMG_0001.HEIC'));
+  await h.get('/api/status'); await fetch(`${h.url}/api/rescan`, { method: 'POST', headers: { cookie: h.ck } });
+  assert.deepEqual(fs.readdirSync(path.join(h.base, 'data', 'heic')).filter((f) => /^[0-9a-f]{40}\.jpg$/.test(f)), []);
+  await h.a.close();
+});
+
+test('HEIC: a failing converter gives a clear error and stores nothing; no converter hides HEIC files', async () => {
+  const h = await heicApp('heic2', () => '#!/bin/sh\nexit 1\n');
+  fs.writeFileSync(path.join(h.base, 'lib', 'iPhone', 'bad.heic'), HEIC);
+  const up = await fetch(`${h.url}/api/upload?name=x.heic`, { method: 'PUT', headers: { cookie: h.ck }, body: HEIC });
+  assert.equal(up.status, 422);
+  assert.equal((await up.json()).error, 'heic_failed');
+  assert.deepEqual(fs.readdirSync(path.join(h.base, 'data', 'uploads')), []);
+  const p = (await (await h.get('/api/photos')).json()).photos.find((x) => x.name === 'bad.heic');
+  assert.equal((await h.get(`/photo/${encodeURIComponent(p.id)}`)).status, 422);
+  await h.a.close();
+  // without a converter the HEIC file is not listed (the frame would only show errors)
+  const none = (await (await call('GET', '/api/photos')).json()).photos;
+  assert.ok(!none.some((x) => /heic$/i.test(x.name)));
+});
+
+test('HEIC: the real ImageMagick (if installed) is called correctly (a PNG with a .heic name stands in, no HEIC decoder needed)', async (t) => {
+  const im = ['magick', 'convert'].find((n) => (process.env.PATH || '').split(path.delimiter).some((d) => fs.existsSync(path.join(d, n))));
+  if (!im) return t.skip('ImageMagick not installed');
+  const base = path.join(tmp, 'heic3');
+  fs.mkdirSync(path.join(base, 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'lib', 'png-as.heic'), PNG1);
+  const a = createApp({ port: 0, dataDir: path.join(base, 'data'), libraryDir: path.join(base, 'lib'), password: OWNER_PW }); // auto-detect
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  const ck = (await login('owner', OWNER_PW, url)).cookie;
+  const p = (await (await fetch(`${url}/api/photos`, { headers: { cookie: ck } })).json()).photos[0];
+  const r = await fetch(`${url}/photo/${encodeURIComponent(p.id)}`, { headers: { cookie: ck } });
+  assert.equal(r.status, 200);
+  assert.deepEqual([...Buffer.from(await r.arrayBuffer()).subarray(0, 3)], [0xff, 0xd8, 0xff]);
+  await a.close();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+const ICS = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0',
+  'BEGIN:VEVENT', 'UID:a1', 'DTSTART;TZID=Europe/Copenhagen:20261207T170000', 'DTEND;TZID=Europe/Copenhagen:20261207T180000', 'SUMMARY:Fodbold U11',
+  'RRULE:FREQ=WEEKLY;BYDAY=MO,TH;COUNT=6', 'EXDATE;TZID=Europe/Copenhagen:20261210T170000', 'LOCATION:Virring Stadion', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:b1', 'DTSTART;VALUE=DATE:20261212', 'DTEND;VALUE=DATE:20261214', 'SUMMARY:Kobberbryllup', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:c1', 'DTSTART:20261215T080000Z', 'SUMMARY:Møde\\, vigtigt', 'RRULE:FREQ=MONTHLY;BYDAY=3TU', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:a1', 'RECURRENCE-ID;TZID=Europe/Copenhagen:20261214T170000', 'DTSTART;TZID=Europe/Copenhagen:20261214T183000', 'DTEND;TZID=Europe/Copenhagen:20261214T193000', 'SUMMARY:Fodbold U11 (rykket)', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:d1', 'DTSTART:20261216T100000Z', 'SUMMARY:Aflyst', 'STATUS:CANCELLED', 'END:VEVENT',
+  'END:VCALENDAR', '',
+].join('\r\n');
+
+test('iCalendar reader: time zones, all-day, weekly/monthly rules, exceptions, moved and cancelled events', () => {
+  const { parseIcs, eventsInRange, zonedToUtc } = require('../src/ical');
+  const tz = 'Europe/Copenhagen';
+  const ev = eventsInRange(parseIcs(ICS, tz), zonedToUtc(2026, 12, 1, 0, 0, 0, tz), zonedToUtc(2027, 1, 1, 0, 0, 0, tz), tz);
+  const at = (e) => new Date(e.start).toLocaleString('sv-SE', { timeZone: tz }).slice(0, 16);
+  assert.deepEqual(ev.filter((e) => e.title === 'Fodbold U11').map(at), ['2026-12-07 17:00', '2026-12-17 17:00', '2026-12-21 17:00', '2026-12-24 17:00']); // Dec 10 excluded, Dec 14 moved
+  assert.equal(at(ev.find((e) => e.title === 'Fodbold U11 (rykket)')), '2026-12-14 18:30');
+  assert.deepEqual(ev.filter((e) => e.allDay).map((e) => [e.startDay, e.endDay]), [['2026-12-12', '2026-12-13']]);
+  assert.equal(at(ev.find((e) => e.title === 'Møde, vigtigt')), '2026-12-15 09:00'); // 08:00 UTC = 09:00 in Copenhagen; 3rd Tuesday
+  assert.ok(!ev.some((e) => e.title === 'Aflyst'));
+  assert.equal(ev.find((e) => e.title === 'Fodbold U11').location, 'Virring Stadion');
+  // summer time: the same wall-clock time stays 17:00 across the change
+  const summer = eventsInRange(parseIcs(['BEGIN:VEVENT', 'DTSTART;TZID=Europe/Copenhagen:20260323T170000', 'SUMMARY:x', 'RRULE:FREQ=WEEKLY;COUNT=3', 'END:VEVENT'].join('\n'), tz), zonedToUtc(2026, 3, 1, 0, 0, 0, tz), zonedToUtc(2026, 5, 1, 0, 0, 0, tz), tz);
+  assert.deepEqual(summer.map(at), ['2026-03-23 17:00', '2026-03-30 17:00', '2026-04-06 17:00']);
+});
+
+test('calendar on the frame: feeds are read by the server, the addresses stay secret, bad feeds are reported', async () => {
+  const feed = require('node:http').createServer((req, res) => {
+    if (req.url === '/ok.ics') { res.writeHead(200, { 'Content-Type': 'text/calendar' }); res.end(ICS); } else { res.writeHead(500); res.end(); }
+  });
+  await new Promise((r) => feed.listen(0, '127.0.0.1', r));
+  const fp = feed.address().port;
+  const viewer = await makeUser('Kalenderskærm', 'viewer');
+  try {
+    const bad = await (await call('PUT', '/api/settings', { calendar: { enabled: true, feeds: [{ name: 'Familie', url: `http://127.0.0.1:${fp}/ok.ics` }, { name: 'Død', url: `http://127.0.0.1:${fp}/down.ics` }, { name: 'x', url: 'javascript:alert(1)' }, { name: 'y', url: 'ftp://x/y.ics' }] } })).json();
+    assert.deepEqual(bad.calendar.feeds.map((f) => f.name), ['Familie', 'Død']); // only http(s) and webcal addresses are kept
+
+    const get = (q, cookie = viewer.cookie) => call('GET', `/api/calendar?${q}`, null, { cookie });
+    assert.equal((await get('from=2026-12-01')).status, 400);
+    assert.equal((await get('from=2026-12-01&to=2027-06-01')).status, 400); // more than 70 days
+    assert.equal((await call('GET', '/api/calendar?from=2026-12-01&to=2026-12-31', null, { cookie: '' })).status, 401);
+    const r = await (await get('from=2026-12-01&to=2027-01-01')).json();
+    assert.equal(r.events.filter((e) => e.feed === 0).length, 7);
+    assert.deepEqual(r.feeds, [{ name: 'Familie', ok: true }, { name: 'Død', ok: false }]);
+    assert.ok(r.events.every((e) => 'title' in e && 'start' in e && !('description' in e)));
+
+    // the frame (viewer) learns the calendar is on, but never sees the feed addresses
+    const seen = (await (await call('GET', '/api/photos', null, { cookie: viewer.cookie })).json()).settings.calendar;
+    assert.deepEqual(seen, { enabled: true, feeds: [{ name: 'Familie' }, { name: 'Død' }] });
+    assert.ok(!JSON.stringify(seen).includes('127.0.0.1'));
+    assert.ok((await (await call('GET', '/api/settings')).json()).calendar.feeds[0].url.includes(`:${fp}/ok.ics`)); // admins can see and edit them
+    const audit = JSON.stringify(await (await call('GET', '/api/audit?limit=50')).json());
+    assert.ok(!audit.includes('ok.ics')); // not written to the activity log
+
+    await call('PUT', '/api/settings', { calendar: { enabled: false } });
+    assert.equal((await get('from=2026-12-01&to=2026-12-08')).status, 404);
+    assert.equal((await (await call('GET', '/api/photos', null, { cookie: viewer.cookie })).json()).settings.calendar.enabled, false);
+  } finally {
+    await call('PUT', '/api/settings', { calendar: { enabled: true, feeds: [] } });
+    feed.close();
+  }
 });

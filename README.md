@@ -60,6 +60,10 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 - **One selection per frame.** Create a *Frame screen* account for each screen. In *Users*, press *Photos* on that account
   and choose which Jottacloud folders (top level) and/or phone photos it shows. Slideshow settings, favourites and the
   night mode are shared by all frames.
+- **Calendar.** Swipe up on the frame (or press `C`, or the calendar button) to see the month and the next days. Add calendars
+  under *Settings > Calendar on the frame*, one per line as `Name | address` (Google Calendar: Settings of the calendar,
+  *Secret address in iCal format*; iCloud: share the calendar publicly and use the `webcal://` address). Swipe down on the top edge or
+  press the x to go back. The server must be able to reach the calendar address.
 - **Favourites.** Open a photo in the gallery and press the star. *Settings > Favourites on the frame* chooses whether
   they are shown more often or exclusively.
 - Under *Devices* you see where each account is signed in and can sign a device out. *Activity* shows the latest
@@ -86,6 +90,7 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 | `FRAME_OWNER` | `owner` | User name of that first account. |
 | `TRUST_PROXY` | `false` | `true` behind Cloudflare Tunnel / a reverse proxy: use the visitor IP from proxy headers. |
 | `ALLOWED_ORIGINS` | empty | Extra host names allowed to send changes, comma separated. Normally not needed. |
+| `HEIC_CONVERTER` | auto | Program for HEIC conversion, called as `tool input.heic output.jpg`. `none` turns HEIC off. |
 | `FRAME_PORT` / `FRAME_BIND` | `3070` / `0.0.0.0` | Port and address on the host. |
 | `LIBRARY_DIR` | `/photos` | Read-only folder with photos (any folder works, it is scanned recursively). |
 | `JOTTA_PATH` | empty | Path inside Jottacloud for the sync service. Empty means the sync service is idle. |
@@ -96,8 +101,11 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
 
 ## Limits to know
 
-- JPEG, PNG, WebP, GIF and AVIF. **HEIC is not supported** by Chrome, so convert it first (PicsConverter does it).
-  Phone uploads through `/admin` are converted to JPEG in the browser, so they are fine.
+- JPEG, PNG, WebP, GIF and AVIF, and **HEIC/HEIF** (converted on the server, see below). Phone uploads through `/admin`
+  are converted to JPEG in the browser when the browser can read them, otherwise the server converts them.
+- HEIC needs a converter on the server: the Docker image has `heif-convert`; outside Docker install `libheif-examples` /
+  `libheif-tools` or ImageMagick with HEIC support, or set `HEIC_CONVERTER`. The first view of a new HEIC photo waits for its conversion
+  (a few seconds), after that it is cached; conversions run one at a time in the background after a sync.
 - Photos are shown in their original size, from the server. Phone photos from Jottacloud are 3 to 8 MB each.
   That is fine at home, over the internet the next photo is loaded in advance to hide the wait.
 - "Newest first", "On this day" and the date in the caption use the date the photo was taken (EXIF) when the file has
@@ -107,7 +115,7 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   Jottacloud folder is slow, after that they come from the cache.
 - Passwords are hashed with scrypt (Node 22 has no built-in Argon2id and the app has no npm dependencies; scrypt is
   accepted by OWASP). Owner and admin sessions last 7 days, family 30, frame (viewer) accounts 365.
-- Not built yet: free-form albums (frames pick top-level Jottacloud folders), HEIC, Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
+- Not built yet: free-form albums (frames pick top-level Jottacloud folders), Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
   modified client could send an unshrunk (but still valid, size-limited) image; it still has to be approved by you.
 
 ## Backup

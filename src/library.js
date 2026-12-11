@@ -11,7 +11,8 @@ const enc = (s) => Buffer.from(s, 'utf8').toString('base64url');
 
 // Two sources: "upload" (photos sent from phones, stored in the data volume) and
 // "library" (a read-only folder, normally a Jottacloud folder synced by the rclone sidecar).
-function createLibrary({ uploadsDir, libraryDir }) {
+function createLibrary({ uploadsDir, libraryDir, extraExt = [] }) {
+  const EXTS = new Set([...EXT, ...extraExt]);
   const roots = { upload: uploadsDir, library: libraryDir };
   let cache = null;
   let cachedAt = 0;
@@ -28,7 +29,7 @@ function createLibrary({ uploadsDir, libraryDir }) {
         if (SKIP.test(d.name)) continue;
         const childRel = rel ? `${rel}/${d.name}` : d.name;
         if (d.isDirectory()) { stack.push(childRel); continue; }
-        if (!d.isFile() || !EXT.has(path.extname(d.name).toLowerCase())) continue;
+        if (!d.isFile() || !EXTS.has(path.extname(d.name).toLowerCase())) continue;
         let st;
         try { st = fs.statSync(path.join(root, childRel)); } catch { continue; }
         out.push({ id: `${source}~${enc(childRel)}`, name: d.name, folder: rel, mtime: Math.round(st.mtimeMs), size: st.size, source });
@@ -56,7 +57,7 @@ function createLibrary({ uploadsDir, libraryDir }) {
     const base = path.resolve(root);
     const abs = path.resolve(base, rel);
     if (!abs.startsWith(base + path.sep)) return null; // no path traversal
-    if (!EXT.has(path.extname(abs).toLowerCase())) return null;
+    if (!EXTS.has(path.extname(abs).toLowerCase())) return null;
     let st;
     try { st = fs.statSync(abs); } catch { return null; }
     if (!st.isFile()) return null;
