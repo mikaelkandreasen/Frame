@@ -29,36 +29,27 @@ services:
 
   # Copies a Jottacloud folder to the frame-library volume every SYNC_MINUTES minutes.
   # Idle (does nothing) until rclone is configured and JOTTA_PATH is set, see README step 4.
+  # Keeps local copies of your cloud photo folders (Jottacloud, Google Drive, Dropbox, iCloud Drive ...) in the frame-library
+  # volume, one folder per source. Same image as Frame (it contains rclone and scripts/sync.sh). One way: the cloud is never changed.
+  # The service name is kept from older versions so existing stacks are replaced, not duplicated.
   jotta-sync:
-    image: rclone/rclone:latest
+    image: ghcr.io/mikaelkandreasen/frame:${FRAME_VERSION:-latest}
     container_name: frame-jotta-sync
     restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
+    user: root
+    entrypoint: ["/bin/sh", "/app/scripts/sync.sh"]
+    healthcheck:
+      disable: true
     environment:
       TZ: Europe/Copenhagen
+      # Name=remote:path, comma separated, e.g. Jottacloud=jotta:Billeder/Ramme,Drive=gdrive:Familie,Dropbox=dropbox:Camera Uploads
+      SYNC_SOURCES: ${SYNC_SOURCES:-}
+      # Old single-source setting, only used when SYNC_SOURCES is empty: copies jotta:<path> straight into the library
       JOTTA_PATH: ${JOTTA_PATH:-}
       SYNC_MINUTES: ${SYNC_MINUTES:-15}
     volumes:
       - frame-rclone-config:/config/rclone
       - frame-library:/photos
-    command:
-      - |
-        while true; do
-          NOW=$$(date +%s)
-          if [ -f /config/rclone/rclone.conf ] && [ -n "$$JOTTA_PATH" ]; then
-            if rclone sync "jotta:$$JOTTA_PATH" /photos --ignore-case --include "*.{jpg,jpeg,png,webp,gif,avif}" --exclude ".sync-status.json" --transfers 4 --log-level NOTICE; then
-              N=$$(find /photos -type f ! -name ".*" | wc -l)
-              echo "{\"ok\":true,\"at\":$$NOW,\"lastOk\":$$NOW,\"files\":$$N}" > /photos/.sync-status.json
-            else
-              echo "sync failed, will retry"
-              LAST=$$(sed -n 's/.*"lastOk":\([0-9]*\).*/\1/p' /photos/.sync-status.json 2>/dev/null)
-              echo "{\"ok\":false,\"at\":$$NOW,\"lastOk\":$${LAST:-0},\"files\":0}" > /photos/.sync-status.json
-            fi
-          else
-            echo "jotta-sync is idle: configure rclone and set JOTTA_PATH (see README)"
-          fi
-          sleep $$((SYNC_MINUTES * 60))
-        done
 
 volumes:
   frame-data:

@@ -209,5 +209,20 @@
   "admin.calendar_feeds": "Kalendere, en pr. linje: Navn | adresse",
   "admin.calendar_help": "Brug en iCalendar-adresse (https:// eller webcal://), fx den hemmelige iCal-adresse fra Google Kalender eller adressen på en delt iCloud-kalender. Adresserne gemmes kun på serveren, og kun administratorer kan se dem. Ændringer vises inden for 10 minutter.",
   "admin.heic_missing": "HEIC-billeder er skjult: Der er ikke installeret en konverter på serveren (Docker-imaget indeholder en).",
-  "admin.heic_ok": "HEIC-billeder konverteres med {tool}."
+  "admin.heic_ok": "HEIC-billeder konverteres med {tool}.",
+  "admin.sync_root": "(hovedmappe)",
+  "admin.sync_files": "{n} billeder",
+  "admin.sync_err.failed": "synkronisering fejlede (login eller netværk), den gamle kopi bevares",
+  "admin.sync_err.empty_remote": "skymappen ser tom eller utilgængelig ud, intet blev ændret",
+  "admin.sync_err.bad_name": "ugyldigt navn i SYNC_SOURCES",
+  "admin.sync_err.bad_remote": "ugyldig remote i SYNC_SOURCES (brug navn:sti)",
+  "users.view": "Visning",
+  "users.view_help": "Ét billede ad gangen eller en collage med flere billeder på én gang. En collage skifter ét billede ad gangen.",
+  "users.view_mode": "Visningstype",
+  "users.view_single": "Ét billede ad gangen",
+  "users.view_collage": "Collage",
+  "users.view_group": "Collage-indhold",
+  "users.group_day": "Billeder fra samme dag",
+  "users.group_folder": "Billeder fra samme mappe",
+  "users.group_random": "Tilfældige billeder"
 }

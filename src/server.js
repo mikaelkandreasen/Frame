@@ -233,7 +233,11 @@ function createApp(opts = {}) {
   function readSyncStatus() {
     try {
       const j = JSON.parse(fs.readFileSync(path.join(cfg.libraryDir, '.sync-status.json'), 'utf8'));
-      return { ok: !!j.ok, at: Number(j.at) * 1000 || null, lastOk: Number(j.lastOk) * 1000 || null, files: Number(j.files) || 0 };
+      const out = { ok: !!j.ok, at: Number(j.at) * 1000 || null, lastOk: Number(j.lastOk) * 1000 || null, files: Number(j.files) || 0 };
+      if (Array.isArray(j.sources)) {
+        out.sources = j.sources.slice(0, 20).map((s) => ({ name: String(s.name || '').slice(0, 60), ok: !!s.ok, files: Number(s.files) || 0, error: s.error ? String(s.error).slice(0, 30) : null }));
+      }
+      return out;
     } catch { return null; }
   }
 
@@ -406,12 +410,14 @@ function createApp(opts = {}) {
       warmHeic();
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
       // The slideshow asks with ?frame=1 and then only gets the photos selected for this frame account (see album.js).
-      const album = url.searchParams.get('frame') ? auth.getUser(me.id)?.album : null;
+      const frameUser = url.searchParams.get('frame') ? auth.getUser(me.id) : null;
+      const album = frameUser?.album || null;
       const hideSet = settings.get().hideDuplicates ? new Set(findDuplicates().map((d) => d.upload.id)) : null;
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       return U.sendJson(res, 200, {
         version: pkg.version,
         settings: publicSettings(me.role),
+        view: frameUser ? frameUser.view : undefined,
         photos: lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => ({
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
@@ -702,8 +708,8 @@ function createApp(opts = {}) {
       const b = await parseBody(req);
       if (me.role !== 'owner' && (!LOWER.includes(target.role) || (b.role !== undefined && !LOWER.includes(b.role)))) throw U.httpError(403, 'forbidden');
       if (target.id === me.id && (b.role !== undefined || b.active !== undefined)) throw U.httpError(409, 'own_account');
-      const u = await auth.updateUser(target.id, { role: b.role, active: b.active, password: b.password, album: b.album });
-      audit(me, 'user_update', `${u.name}: ${[b.role !== undefined && `role ${u.role}`, b.active !== undefined && (u.active ? 'enabled' : 'disabled'), b.password !== undefined && 'new password', b.album !== undefined && 'photo selection'].filter(Boolean).join(', ')}`, ip);
+      const u = await auth.updateUser(target.id, { role: b.role, active: b.active, password: b.password, album: b.album, view: b.view });
+      audit(me, 'user_update', `${u.name}: ${[b.role !== undefined && `role ${u.role}`, b.active !== undefined && (u.active ? 'enabled' : 'disabled'), b.password !== undefined && 'new password', (b.album !== undefined || b.view !== undefined) && 'photo selection'].filter(Boolean).join(', ')}`, ip);
       return U.sendJson(res, 200, u);
     }
 

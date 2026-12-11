@@ -209,5 +209,20 @@
   "admin.calendar_feeds": "Calendars, one per line: Name | address",
   "admin.calendar_help": "Use an iCalendar address (https:// or webcal://), for example the secret iCal address from Google Calendar or the address of a shared iCloud calendar. The addresses are only kept on the server and only admins can see them. Changes show within 10 minutes.",
   "admin.heic_missing": "HEIC photos are hidden: no converter is installed on the server (the Docker image includes one).",
-  "admin.heic_ok": "HEIC photos are converted with {tool}."
+  "admin.heic_ok": "HEIC photos are converted with {tool}.",
+  "admin.sync_root": "(main folder)",
+  "admin.sync_files": "{n} photos",
+  "admin.sync_err.failed": "sync failed (login or network), the old copy is kept",
+  "admin.sync_err.empty_remote": "the cloud folder looks empty or unreachable, nothing was changed",
+  "admin.sync_err.bad_name": "invalid name in SYNC_SOURCES",
+  "admin.sync_err.bad_remote": "invalid remote in SYNC_SOURCES (use name:path)",
+  "users.view": "Display",
+  "users.view_help": "One photo at a time, or a collage of several photos at once. A collage changes one photo at a time.",
+  "users.view_mode": "Display mode",
+  "users.view_single": "One photo at a time",
+  "users.view_collage": "Collage",
+  "users.view_group": "Collage content",
+  "users.group_day": "Photos from the same day",
+  "users.group_folder": "Photos from the same folder",
+  "users.group_random": "Random photos"
 }

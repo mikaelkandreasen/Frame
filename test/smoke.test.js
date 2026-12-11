@@ -792,3 +792,107 @@ test('calendar on the frame: feeds are read by the server, the addresses stay se
     feed.close();
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+test('sync script: several cloud sources, one folder each, status per source, an empty remote never wipes the copy', () => {
+  const { spawnSync } = require('node:child_process');
+  const base = path.join(tmp, 'sync');
+  const bin = path.join(base, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const d of ['drive/sub', 'dropbox']) fs.mkdirSync(path.join(base, 'remote', d), { recursive: true });
+  fs.mkdirSync(path.join(base, 'photos'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'conf'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'conf', 'rclone.conf'), '');
+  fs.writeFileSync(path.join(base, 'remote', 'drive', 'sub', 'a.jpg'), 'a');
+  fs.writeFileSync(path.join(base, 'remote', 'dropbox', 'b.heic'), 'b');
+  // a stand-in for rclone: remotes are "x:<local folder>"
+  fs.writeFileSync(path.join(bin, 'rclone'), `#!/bin/sh
+cmd=$1; remote=\${2#*:}
+case "$cmd" in
+  lsf) [ -d "$remote" ] && (cd "$remote" && find . -type f | sed 's|^\\./||') ;;
+  sync) case "$remote" in *broken*) exit 1;; esac; rm -rf "$3"/*; cp -r "$remote"/. "$3"/ ;;
+esac
+`, { mode: 0o755 });
+  const run = (sources) => spawnSync('sh', [path.join(__dirname, '..', 'scripts', 'sync.sh')], {
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RCLONE_CONFIG: path.join(base, 'conf', 'rclone.conf'), PHOTOS_DIR: path.join(base, 'photos'), SYNC_ONCE: '1', SYNC_SOURCES: sources, JOTTA_PATH: '' }, encoding: 'utf8',
+  });
+  const status = () => JSON.parse(fs.readFileSync(path.join(base, 'photos', '.sync-status.json'), 'utf8'));
+  const R = path.join(base, 'remote');
+  run(`Drive=gdrive:${R}/drive,Dropbox=dbx:${R}/dropbox,Kaput=x:${R}/broken,Bad/Name=x:/y,NoColon=nocolon`);
+  assert.ok(fs.existsSync(path.join(base, 'photos', 'Drive', 'sub', 'a.jpg')));
+  assert.ok(fs.existsSync(path.join(base, 'photos', 'Dropbox', 'b.heic')));
+  const s = status();
+  assert.equal(s.ok, false);
+  assert.equal(s.lastOk, 0);
+  assert.deepEqual(s.sources.map((x) => [x.name, x.ok, x.error]), [['Drive', true, null], ['Dropbox', true, null], ['Kaput', false, 'failed'], ['Bad/Name', false, 'bad_name'], ['NoColon', false, 'bad_remote']]);
+  assert.equal(s.files, 2);
+  // a remote that suddenly lists nothing leaves the local copy alone
+  fs.rmSync(path.join(R, 'drive', 'sub', 'a.jpg'));
+  run(`Drive=gdrive:${R}/drive`);
+  assert.equal(status().sources[0].error, 'empty_remote');
+  assert.ok(fs.existsSync(path.join(base, 'photos', 'Drive', 'sub', 'a.jpg')));
+  // all fine again: lastOk is set
+  fs.writeFileSync(path.join(R, 'drive', 'new.png'), 'n');
+  run(`Drive=gdrive:${R}/drive`);
+  assert.equal(status().ok, true);
+  assert.ok(status().lastOk > 0);
+  assert.ok(!fs.existsSync(path.join(base, 'photos', 'Drive', 'sub', 'a.jpg'))); // removed in the cloud, removed in the copy
+  // the server reads the per-source status
+});
+
+test('sync status per source is passed to the management page', async () => {
+  const f = path.join(app.cfg.libraryDir, '.sync-status.json');
+  fs.writeFileSync(f, JSON.stringify({ ok: false, at: 1700000100, lastOk: 1700000000, files: 5, sources: [{ name: 'Drive', ok: true, files: 3, error: null }, { name: 'Dropbox', ok: false, files: 2, error: 'failed', secret: 'x' }] }));
+  const s = (await (await call('GET', '/api/status')).json()).sync;
+  assert.deepEqual(s.sources, [{ name: 'Drive', ok: true, files: 3, error: null }, { name: 'Dropbox', ok: false, files: 2, error: 'failed' }]);
+  fs.rmSync(f);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+test('collage: the display mode is stored per frame account, validated, and sent with the slideshow list', async () => {
+  const tv = await makeUser('Collageskærm', 'viewer');
+  const view = async () => (await (await call('GET', '/api/users')).json()).find((u) => u.id === tv.id).view;
+  assert.deepEqual(await view(), { mode: 'single', group: 'day' }); // default: as before
+  assert.equal((await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'collage', group: 'folder' } })).status, 200);
+  assert.deepEqual(await view(), { mode: 'collage', group: 'folder' });
+  const d = await (await call('GET', '/api/photos?frame=1', null, { cookie: tv.cookie })).json();
+  assert.deepEqual(d.view, { mode: 'collage', group: 'folder' });
+  await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'x', group: 7 } });
+  assert.deepEqual(await view(), { mode: 'single', group: 'day' }); // junk becomes the defaults
+  await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'collage', group: 'random' } });
+  await call('PATCH', `/api/users/${tv.id}`, { album: null }); // other changes keep the view
+  assert.deepEqual(await view(), { mode: 'collage', group: 'random' });
+  assert.equal((await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'collage' } }, { cookie: tv.cookie })).status, 403);
+});
+
+test('collage logic: layouts follow the photo orientation, groups follow the day or folder', () => {
+  const C = require('../public/assets/collage.js');
+  const wide = 16 / 9;
+  assert.equal(C.chooseLayout([{ ar: .75 }, { ar: .75 }, { ar: .75 }], wide).name, 'three'); // portrait photos side by side
+  assert.equal(C.chooseLayout([{ ar: 1.5 }, { ar: .75 }, { ar: .75 }], wide).name, 'big-two');
+  assert.equal(C.chooseLayout([{ ar: .75 }, { ar: .75 }], wide).name, 'two');
+  assert.equal(C.chooseLayout([{ ar: 1.5 }, { ar: 1.5 }], 9 / 16).name, 'two'); // portrait screen: stacked
+  assert.equal(C.chooseLayout([{ ar: 1.5 }, { ar: 1.5 }], 9 / 16).tiles[0].rect[2], 1); // full width, half height
+  const one = C.chooseLayout([{ ar: 1 }], wide);
+  assert.deepEqual(one.tiles[0].rect, [0, 0, 1, 1]);
+  for (const n of [2, 3, 4, 5, 6]) {
+    const r = C.chooseLayout(Array.from({ length: n }, (_, i) => ({ ar: 0.7 + i * 0.2 })), wide);
+    assert.equal(r.tiles.length, n);
+    assert.deepEqual(r.tiles.map((x) => x.index).sort(), Array.from({ length: n }, (_, i) => i)); // every photo exactly once
+    const area = r.tiles.reduce((s, x) => s + x.rect[2] * x.rect[3], 0);
+    assert.ok(Math.abs(area - 1) < 1e-9); // the cells fill the screen
+  }
+  const day = (d, i) => ({ id: `${d}-${i}`, date: new Date(2026, 5, d, 12).getTime(), folder: d < 5 ? 'A' : 'B', source: 'library' });
+  const order = [day(3, 1), day(9, 1), day(3, 2), day(3, 3), day(9, 2), day(4, 1)];
+  const b = C.pickBatch(order, 0, 'day', () => 0.99);
+  assert.ok(b.photos.length >= 2 && b.photos.every((p) => p.id.startsWith('3-'))); // only 3 June
+  const f = C.pickBatch(order, 1, 'folder', () => 0.99);
+  assert.ok(f.photos.every((p) => p.folder === 'B'));
+  const r = C.pickBatch(order, 4, 'random');
+  assert.ok(r.photos.length >= 2 && new Set(r.photos.map((p) => p.id)).size === r.photos.length);
+  const lonely = C.pickBatch([day(3, 1), day(9, 1), day(10, 1)], 0, 'day');
+  assert.equal(lonely.photos.length, 2); // a day with one photo is topped up
+  const rep = C.pickReplacement(order, [order[0], order[2]], 'day', b.key, 0);
+  assert.equal(rep.id, '3-3');
+  assert.equal(C.pickReplacement(order, [order[0], order[2], order[3]], 'day', b.key, 0), null); // none left: a new collage
+});

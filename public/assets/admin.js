@@ -17,6 +17,8 @@
     return `${os}${br ? ` · ${br}` : ''}`;
   };
 
+  const syncError = (code) => t({ failed: 'admin.sync_err.failed', empty_remote: 'admin.sync_err.empty_remote', bad_name: 'admin.sync_err.bad_name', bad_remote: 'admin.sync_err.bad_remote' }[code] || 'admin.sync_err.failed');
+
   // ---- status
   async function renderStatus(data) {
     const s = data || await api('/api/status');
@@ -35,6 +37,7 @@
       !s.libraryMounted ? h('p', { class: 'error' }, t('admin.library_missing')) : null,
       h('p', { class: s.heic.available ? 'muted' : 'error' }, s.heic.available ? t('admin.heic_ok', { tool: s.heic.converter }) : t('admin.heic_missing')),
       h('h3', {}, t('admin.sync')), syncLine,
+      sync?.sources?.length ? h('ul', { class: 'muted' }, sync.sources.map((x) => h('li', { class: x.ok ? '' : 'error' }, `${x.name || t('admin.sync_root')}: `, x.ok ? t('admin.sync_files', { n: x.files }) : syncError(x.error)))) : null,
       s.disk ? h('p', { class: 'muted' }, t('admin.disk', { free: fmtBytes(s.disk.free), total: fmtBytes(s.disk.total) })) : null,
       h('p', { class: 'muted' }, t('admin.sizes', { lib: fmtBytes(s.bytes.library), up: fmtBytes(s.bytes.uploads), th: fmtBytes(s.bytes.thumbs) })),
       s.folders.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('admin.folders')), h('th', {}, '#'))),
@@ -180,6 +183,12 @@
       const some = h('input', { type: 'radio', name: 'sel', checked: !!u.album });
       const boxes = f.folders.map((x) => [x.name, h('input', { type: 'checkbox', checked: !!u.album?.folders.includes(x.name) })]);
       const up = h('input', { type: 'checkbox', checked: !!u.album?.uploads });
+      const v = u.view || { mode: 'single', group: 'day' };
+      const modeSel = h('select', { 'aria-label': t('users.view_mode') }, ['single', 'collage'].map((m) => h('option', { value: m, selected: v.mode === m }, t(`users.view_${m}`))));
+      const groupSel = h('select', { 'aria-label': t('users.view_group') }, ['day', 'folder', 'random'].map((g) => h('option', { value: g, selected: v.group === g }, t(`users.group_${g}`))));
+      const syncGroup = () => { groupSel.disabled = modeSel.value !== 'collage'; };
+      modeSel.addEventListener('change', syncGroup);
+      syncGroup();
       const panel = h('form', { class: 'selection' },
         h('h3', {}, `${t('users.selection')}: ${u.name}`), h('p', { class: 'muted' }, t('users.selection_help')),
         h('label', { class: 'check' }, all, t('users.selection_all')),
@@ -187,10 +196,12 @@
         h('div', { class: 'folders' },
           boxes.map(([name, box]) => h('label', { class: 'check' }, box, `${name === '/' ? t('users.selection_root') : name} (${f.folders.find((x) => x.name === name).count})`)),
           h('label', { class: 'check' }, up, t('users.selection_uploads', { n: f.uploads }))),
+        h('h3', {}, t('users.view')), h('p', { class: 'muted' }, t('users.view_help')),
+        h('p', { class: 'row' }, modeSel, groupSel),
         h('p', {}, h('button', { class: 'primary', type: 'submit' }, t('admin.save')), ' ', h('button', { type: 'button', onclick: () => panel.remove() }, t('gallery.close'))));
       panel.addEventListener('submit', (e) => {
         e.preventDefault();
-        patch(u, { album: all.checked ? null : { folders: boxes.filter(([, b]) => b.checked).map(([n]) => n), uploads: up.checked } });
+        patch(u, { album: all.checked ? null : { folders: boxes.filter(([, b]) => b.checked).map(([n]) => n), uploads: up.checked }, view: { mode: modeSel.value, group: groupSel.value } });
       });
       $('users').querySelector('.selection')?.remove();
       $('users').append(panel);

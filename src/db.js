@@ -77,6 +77,10 @@ const MIGRATIONS = [
     version: 4,
     sql: `ALTER TABLE users ADD COLUMN album TEXT;`, // JSON, see album.js; NULL = all photos
   },
+  {
+    version: 5,
+    sql: `ALTER TABLE users ADD COLUMN view TEXT;`, // JSON, see view.js; NULL = one photo at a time
+  },
 ];
 
 function openDb(file) {

@@ -102,6 +102,16 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame.tr-slide .layer { transform: translateX(6%); }
 .frame.tr-slide .layer.show { transform: none; }
 .frame.tr-none .layer { transition: none; }
+.frame .collage { position: fixed; inset: 0; background: #000; display: none; }
+.frame.mode-collage .collage { display: block; }
+.frame.mode-collage .layer { display: none; }
+.frame .cset { position: absolute; inset: 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; }
+.frame .cset.show { opacity: 1; }
+.frame .tile { position: absolute; overflow: hidden; padding: .35vmin; box-sizing: border-box; }
+.frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: cover; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; }
+.frame .tile img.show { opacity: 1; }
+.frame.fit-contain .tile img { object-fit: contain; }
+.frame.tr-none .cset, .frame.tr-none .tile img { transition: none; }
 .frame .overlay { position: fixed; z-index: 4; text-shadow: 0 1px 12px rgba(0,0,0,.9); pointer-events: none; }
 .frame .clock { left: 2.2vmin; bottom: 2vmin; font-family: var(--font-head); font-size: 5vmin; letter-spacing: .02em; }
 .frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-size: 2.2vmin; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); text-align: right; }

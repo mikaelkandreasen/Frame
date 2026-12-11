@@ -10,12 +10,14 @@ WORKDIR /app
 COPY package.json CHANGELOG.md ./
 COPY src ./src
 COPY public ./public
+COPY scripts ./scripts
 
 ARG GIT_SHA=dev
 ENV GIT_SHA=$GIT_SHA
 
-# HEIC (iPhone) photos are converted to JPEG with heif-convert
-RUN apk add --no-cache libheif-tools
+# libheif-tools: HEIC (iPhone) photos are converted to JPEG with heif-convert.
+# rclone: the sync service (scripts/sync.sh) copies cloud folders (Jottacloud, Google Drive, Dropbox, ...) to the server.
+RUN apk add --no-cache libheif-tools rclone
 
 RUN mkdir -p /data /photos && chown -R node:node /data /app
 USER node

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0] - 2026-12-11
+
+### Added
+- **Collage mode per frame account.** *Users > Photos > Display*: one photo at a time (default, unchanged) or a collage of
+  2 to 6 photos from the same day, the same folder or random ones. Layouts are chosen from the orientation of the photos and
+  the screen (portrait photos side by side, one large + two small, 2x2, 2x3; a portrait screen stacks them). One photo is
+  replaced at a time with a fade, then a new collage appears. Database migration 5 adds `users.view` (the existing database
+  is copied to `frame.db.before-v5` first). `GET /api/photos?frame=1` returns the account's `view`.
+- **More photo sources: Google Drive, Dropbox, iCloud Drive** (and any other rclone remote) next to Jottacloud. The sync
+  service (service name `jotta-sync` kept) now runs from the Frame image with `scripts/sync.sh`; `SYNC_SOURCES=Name=remote:path,...`
+  copies every source into its own top-level folder, which can be selected per frame. A source that suddenly lists no files
+  never empties the local copy. The management page shows the state of every source. `scripts/rclone-config.sh` opens the
+  rclone login dialog. Old setups with `JOTTA_PATH` keep working while `SYNC_SOURCES` is empty.
+
+### Notes
+- iCloud Drive support in rclone is experimental and needs a recent rclone; the iCloud Photos library and Google Photos
+  cannot be read by third-party tools.
+- Upgrade: no photos, settings or volumes are removed. The `frame-rclone-config` volume holds the cloud logins (OAuth tokens).
+
 ## [0.7.0] - 2026-12-11
 
 ### Added

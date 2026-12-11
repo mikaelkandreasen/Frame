@@ -1,6 +1,6 @@
 #!/bin/sh
 # Backs up the Frame volumes to ./backups/frame-YYYYMMDD-HHMMSS.tar.gz
-# Contains: frame-data (users, settings, uploaded photos) and frame-rclone-config (Jottacloud login).
+# Contains: frame-data (users, settings, uploaded photos) and frame-rclone-config (cloud logins: Jottacloud, Google Drive, Dropbox, iCloud).
 # The Jottacloud copy (frame-library) is not included by default, it is re-downloaded from Jottacloud.
 # Add INCLUDE_LIBRARY=1 to include it too.
 # NOTE: the archive holds the rclone login and password hashes. Keep it private.

@@ -21,17 +21,32 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
    that, `FRAME_PASSWORD` is ignored: users and passwords are managed in the app. Without `FRAME_PASSWORD` a
    password is generated and written to the log and to `initial-password.txt` in the data volume.
    The health check is `/healthz`.
-4. **Jottacloud.** Do this once, in a shell on the server:
-   1. In Jottacloud's web app: Settings, Security, *Personal login token*. Create a token.
-   2. `docker run --rm -it -v frame-rclone-config:/config/rclone rclone/rclone config`, choose *New remote*,
-      name it `jotta`, type `jottacloud`, *standard* authentication, paste the token.
-   3. List the folders: `docker run --rm -v frame-rclone-config:/config/rclone rclone/rclone lsd jotta:`
-      and go down to the folder with your photos (add the folder name to the command to look inside it).
-   4. Set `JOTTA_PATH` in the stack environment to that path (for example `Archive/Billeder`) and redeploy.
-      The `jotta-sync` service then copies the folder to the frame every `SYNC_MINUTES` (default 15) minutes.
-      It makes a local copy, the frame never changes anything in Jottacloud.
-   To get photos from your phone into that folder without any upload: turn on photo backup in the Jottacloud
-   app and point `JOTTA_PATH` at the folder it backs up to. Anything else you put in the folder shows up too.
+4. **Photo sources (cloud folders).** Frame shows the photos that the `jotta-sync` service copies to the server, one
+   folder per source. It works with everything rclone can read: **Jottacloud, Google Drive, Dropbox, iCloud Drive**, OneDrive,
+   a NAS and more. Nothing in the cloud is ever changed (one-way copy), and a source that suddenly looks empty is not synced,
+   so a wrong path or an expired login cannot wipe the local copy. Do this once per source, in a shell on the server:
+   1. Create the login (an rclone "remote"): `docker run --rm -it -v frame-rclone-config:/config/rclone rclone/rclone config`
+      (or `scripts/rclone-config.sh`), choose *New remote*, give it a short name, and follow the provider's steps below.
+   2. Look inside it to find the folder: `docker run --rm -v frame-rclone-config:/config/rclone rclone/rclone lsd <remote>:`
+      (add a folder name to the command to look deeper).
+   3. In the stack environment set `SYNC_SOURCES` to a comma separated list of `Name=remote:path` and redeploy, for example
+      `Jottacloud=jotta:Archive/Billeder,Drive=gdrive:Familiebilleder,Dropbox=dropbox:Camera Uploads`.
+      Each source is copied to its own folder (`Jottacloud`, `Drive`, `Dropbox`) every `SYNC_MINUTES` (default 15), and each
+      one can be chosen per frame under *Users > Photos*. The management page shows the state of every source.
+      (Old setups with `JOTTA_PATH` keep working: it is used only while `SYNC_SOURCES` is empty.)
+
+   | Provider | rclone type | Login | Notes |
+   |---|---|---|---|
+   | Jottacloud | `jottacloud` | In Jottacloud: Settings, Security, *Personal login token*; choose *standard* authentication and paste it | Turn on photo backup in the Jottacloud app and point the source at the backup folder |
+   | Google Drive | `drive` | Scope `drive.readonly`. Answer *no* to "use web browser" on the server, then run the `rclone authorize "drive" "..."` command it prints on a computer with a browser and paste the result back | Only files in Drive. **Google Photos cannot be used:** since 2025 Google only lets apps read photos they uploaded themselves. Put the photos in a Drive folder (or a shared album exported there) |
+   | Dropbox | `dropbox` | Same browser step as Google Drive (`rclone authorize "dropbox"`) | The Dropbox app's *Camera Uploads* folder works well: `Dropbox=dropbox:Camera Uploads` |
+   | iCloud Drive | `iclouddrive` | Apple ID, password and the 2FA code | **Experimental.** Needs a recent rclone (`rclone version` in the image, 1.69 or newer). Only the *iCloud Drive* folders are readable, **not the iCloud Photos library**. *Advanced Data Protection* must be off. Apple's login expires every few weeks, then repeat the login step. Copy photos into an iCloud Drive folder from the Files/Photos app |
+   | Other | `rclone config` lists them all | | `rclone lsd` works the same way |
+
+   Adding a source, step by step: `rclone config` > `n` > name `gdrive` > type `drive` > client id/secret empty >
+   scope `2` (read only) > leave the rest empty > "Use web browser": `n` > on a computer run the printed
+   `rclone authorize "drive" "..."` command, sign in, paste the token > finish. Then `lsd gdrive:` and set `SYNC_SOURCES`.
+   Logins and tokens are stored in the `frame-rclone-config` volume (included in `scripts/backup.sh`).
 5. **Internet access (optional).** Add a hostname in your Cloudflare tunnel, for example `frame.saem.dk`,
    pointing at `http://<server>:3070`. The cookie is marked `Secure` when the tunnel sends `X-Forwarded-Proto: https`.
    **Also set `TRUST_PROXY=true`** in the stack so login throttling and the activity log see the real visitor IP
@@ -59,7 +74,15 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
   Everything else stays behind Access and the Frame login.
 - **One selection per frame.** Create a *Frame screen* account for each screen. In *Users*, press *Photos* on that account
   and choose which Jottacloud folders (top level) and/or phone photos it shows. Slideshow settings, favourites and the
-  night mode are shared by all frames.
+  night mode are shared by all frames. Folders are the sources from step 4 (`Jottacloud`, `Drive`, `Dropbox` ...) and the
+  folders inside them.
+- **Collage.** In the same *Photos* panel each frame account also has a *Display* setting: *One photo at a time* (default) or
+  *Collage*, several photos at once. The collage is made of photos from the **same day**, the **same folder** or **random**
+  ones; a day or folder with only one photo is topped up with the next photos. The layout (two or three side by side, one
+  large and two small, 2x2, 2x3 ...) is chosen from the orientation of the photos and the screen, so portrait photos stand
+  upright next to each other and are cropped as little as possible. Every *seconds per photo* one photo is replaced
+  (with a fade), after all have changed once a new collage appears. Previous/next, favourites, "on this day", pause, the
+  calendar and the black screen at night work as before. *Fit* "Contain" shows whole photos in the cells.
 - **Calendar.** Swipe up on the frame (or press `C`, or the calendar button) to see the month and the next days. Add calendars
   under *Settings > Calendar on the frame*, one per line as `Name | address` (Google Calendar: Settings of the calendar,
   *Secret address in iCal format*; iCloud: share the calendar publicly and use the `webcal://` address). Swipe down on the top edge or
@@ -93,7 +116,8 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 | `HEIC_CONVERTER` | auto | Program for HEIC conversion, called as `tool input.heic output.jpg`. `none` turns HEIC off. |
 | `FRAME_PORT` / `FRAME_BIND` | `3070` / `0.0.0.0` | Port and address on the host. |
 | `LIBRARY_DIR` | `/photos` | Read-only folder with photos (any folder works, it is scanned recursively). |
-| `JOTTA_PATH` | empty | Path inside Jottacloud for the sync service. Empty means the sync service is idle. |
+| `SYNC_SOURCES` | empty | Cloud folders to copy, `Name=remote:path` comma separated (see step 4). Empty means the sync service is idle. |
+| `JOTTA_PATH` | empty | Old single-source setting, `jotta:<path>` copied straight into the library. Only used while `SYNC_SOURCES` is empty. |
 | `SYNC_MINUTES` | `15` | How often the sync runs. |
 | `DATA_DIR` | `/data` | Settings, uploads, cookie key (volume `frame-data`). |
 
@@ -115,6 +139,7 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   Jottacloud folder is slow, after that they come from the cache.
 - Passwords are hashed with scrypt (Node 22 has no built-in Argon2id and the app has no npm dependencies; scrypt is
   accepted by OWASP). Owner and admin sessions last 7 days, family 30, frame (viewer) accounts 365.
+- Google Photos and the iCloud Photos library cannot be used as sources (Google and Apple do not allow it); use a Drive / iCloud Drive folder instead (step 4).
 - Not built yet: free-form albums (frames pick top-level Jottacloud folders), Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
   modified client could send an unshrunk (but still valid, size-limited) image; it still has to be approved by you.
 

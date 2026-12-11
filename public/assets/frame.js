@@ -9,6 +9,8 @@
   FR.me().then((u) => { if (u.role === 'viewer') document.querySelectorAll('a[href="/admin"]').forEach((a) => { a.hidden = true; }); }).catch(() => {});
 
   let settings = null;
+  let view = { mode: 'single', group: 'day' };
+  let col = null; // the collage on screen: { set, tiles: [{el, photo}], key, replaced, queue }
   let version = null;
   let photos = [];
   let order = [];
@@ -91,13 +93,98 @@
 
   function schedule() {
     clearTimeout(timer);
-    if (!paused && order.length) timer = setTimeout(() => advance(1), settings.intervalSec * 1000);
+    if (!paused && order.length) timer = setTimeout(() => (isCollage() ? collageTick() : advance(1)), settings.intervalSec * 1000);
+  }
+
+  // ---- collage: several photos at once, changing one at a time (the logic is in collage.js)
+  const isCollage = () => view.mode === 'collage' && photos.length >= 2;
+
+  function loadImg(p) {
+    return new Promise((resolve, reject) => {
+      const im = new Image();
+      const to = setTimeout(() => reject(new Error('timeout')), 30000);
+      im.onload = () => { clearTimeout(to); im.decode().then(() => resolve(im), () => resolve(im)); };
+      im.onerror = () => { clearTimeout(to); reject(new Error('load')); };
+      im.src = urlOf(p);
+    });
+  }
+
+  function setTile(tile, p, im) {
+    im.alt = '';
+    tile.el.append(im);
+    requestAnimationFrame(() => {
+      im.classList.add('show');
+      for (const old of tile.el.querySelectorAll('img')) if (old !== im) old.classList.remove('show');
+      setTimeout(() => { for (const old of tile.el.querySelectorAll('img')) if (old !== im) old.remove(); }, 1500);
+    });
+    tile.photo = p;
+  }
+
+  async function showCollage(dir) {
+    clearTimeout(timer);
+    const P = window.FRcollagePure;
+    for (let tries = 0; tries < 3; tries++) {
+      const step = col ? Math.max(1, col.tiles.length) : 1;
+      pos = ((pos < 0 ? -dir : pos) + dir * step + order.length * 8) % order.length;
+      if (pos < step && dir > 0 && settings.order === 'shuffle' && order.length > 1) order = makeOrder();
+      const batch = P.pickBatch(order, pos, view.group);
+      const loaded = await Promise.allSettled(batch.photos.map(loadImg));
+      const ok = batch.photos.map((p, i) => ({ p, im: loaded[i].value })).filter((x) => x.im);
+      if (!ok.length) continue;
+      const layout = P.chooseLayout(ok.map((x) => ({ ar: (x.im.naturalWidth || 4) / (x.im.naturalHeight || 3) })), innerWidth / innerHeight);
+      const set = document.createElement('div');
+      set.className = 'cset';
+      const tiles = layout.tiles.map((t2) => {
+        const el = document.createElement('div');
+        el.className = 'tile';
+        const [x, y, w, h] = t2.rect;
+        el.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
+        set.append(el);
+        const tile = { el, photo: null };
+        setTile(tile, ok[t2.index].p, ok[t2.index].im);
+        return tile;
+      });
+      const old = col;
+      col = { set, tiles, key: batch.key, replaced: 0, queue: shuffle(tiles.map((_, i) => i)) };
+      $('collage').append(set);
+      requestAnimationFrame(() => { set.classList.add('show'); if (old) old.set.classList.remove('show'); });
+      if (old) setTimeout(() => old.set.remove(), 1600);
+      shown = ok[0].p;
+      caption(shown);
+      schedule();
+      return;
+    }
+    timer = setTimeout(() => showCollage(1), 10000);
+  }
+
+  // every interval one tile changes; when every tile has changed once, a new collage replaces the old one
+  async function collageTick() {
+    if (window.FRcal?.isOpen) { timer = setTimeout(collageTick, 2000); return; }
+    if (!col) return showCollage(1);
+    if (col.replaced >= col.tiles.length) return showCollage(1);
+    const P = window.FRcollagePure;
+    const idx = col.queue[col.replaced];
+    const p = P.pickReplacement(order, col.tiles.map((t2) => t2.photo), view.group, col.key, Math.floor(Math.random() * order.length));
+    if (!p) return showCollage(1);
+    try { setTile(col.tiles[idx], p, await loadImg(p)); col.replaced++; } catch { col.replaced++; }
+    schedule();
+  }
+
+  // switches between the one-photo and the collage display (also when the photos or the account's view setting change)
+  function applyMode() {
+    const on = isCollage();
+    if (body.classList.contains('mode-collage') === on) return false;
+    body.classList.toggle('mode-collage', on);
+    if (on) { for (const l of layers) l.classList.remove('show'); active = -1; }
+    else { $('collage').replaceChildren(); col = null; }
+    return true;
   }
 
   async function advance(dir) {
     clearTimeout(timer);
     if (window.FRcal?.isOpen) return; // the slideshow waits while the calendar is open
     if (!order.length) return;
+    if (isCollage()) return showCollage(dir);
     for (let tries = 0; tries < Math.min(order.length, 5); tries++) {
       pos = (pos + dir + order.length) % order.length;
       if (pos === 0 && dir > 0 && settings.order === 'shuffle' && order.length > 1) {
@@ -150,6 +237,8 @@
     const d = await api('/api/photos?frame=1');
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
+    const prevView = `${view.mode}:${view.group}`;
+    view = d.view || view;
     const prevOrder = settings?.order;
     const prevOtd = `${settings?.onThisDay}${settings?.favorites}`;
     settings = d.settings;
@@ -161,8 +250,10 @@
       buildOrder(shown?.id);
     }
     $('empty').hidden = photos.length > 0;
+    const modeChanged = applyMode();
     if (!photos.length) { started = false; clearTimeout(timer); }
     else if (!started) { started = true; advance(1); }
+    else if (modeChanged || (isCollage() && prevView !== `${view.mode}:${view.group}`)) advance(1);
     else if (!timer) schedule();
   }
 

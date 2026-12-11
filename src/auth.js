@@ -1,5 +1,6 @@
 'use strict';
 const { normalizeAlbum } = require('./album');
+const { normalizeView } = require('./view');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const U = require('./util');
@@ -32,7 +33,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const publicUser = (u) => {
   let album = null;
   try { album = normalizeAlbum(JSON.parse(u.album)); } catch { /* no selection */ }
-  return { id: u.id, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at, createdBy: u.created_by, album };
+  let view = null;
+  try { view = JSON.parse(u.view); } catch { /* default */ }
+  return { id: u.id, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at, createdBy: u.created_by, album, view: normalizeView(view) };
 };
 
 function createAuth(db) {
@@ -117,7 +120,8 @@ function createAuth(db) {
       hash = await hashPassword(patch.password);
     }
     const album = patch.album === undefined ? u.album : JSON.stringify(normalizeAlbum(patch.album));
-    db.prepare('UPDATE users SET role = ?, active = ?, pw_hash = ?, album = ? WHERE id = ?').run(role, active, hash, album, id);
+    const view = patch.view === undefined ? u.view : JSON.stringify(normalizeView(patch.view));
+    db.prepare('UPDATE users SET role = ?, active = ?, pw_hash = ?, album = ?, view = ? WHERE id = ?').run(role, active, hash, album, view, id);
     // a new password, a lower role or a disabled account ends all sessions of that user
     if (patch.password !== undefined || role !== u.role || !active) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     return publicUser(q.byId.get(id));
