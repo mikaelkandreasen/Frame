@@ -7,10 +7,10 @@
     e.preventDefault();
     err.textContent = '';
     try {
-      await api('/api/login', { method: 'POST', json: { password: document.getElementById('pw').value } });
+      await api('/api/login', { method: 'POST', json: { name: document.getElementById('name').value, password: document.getElementById('pw').value } });
       location.href = '/';
     } catch (ex) {
-      err.textContent = t(`error.${ex.code}`) !== `error.${ex.code}` ? t(`error.${ex.code}`) : t('error.server_error');
+      err.textContent = FR.err(ex);
     }
   });
 })();

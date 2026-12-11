@@ -98,20 +98,33 @@
     brandFallback();
   }
 
-  function header(active) {
+  let meCache = null;
+  async function me() {
+    if (!meCache) meCache = await api('/api/me');
+    return meCache;
+  }
+  function err(e) {
+    const key = `error.${e && e.code}`;
+    return t(key) !== key ? t(key) : t('error.server_error');
+  }
+
+  async function header(active) {
+    const u = await me();
+    const admin = u.role === 'owner' || u.role === 'admin';
     const sel = h('select', { 'aria-label': 'Language', onchange: () => { try { localStorage.setItem('frame.lang', sel.value); } catch { /* private mode */ } location.reload(); } },
       LANGS.map((l) => h('option', { value: l, selected: l === lang }, l === 'da' ? 'Dansk' : 'English')));
     const bar = h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM', 'data-brand': true }), h('span', { class: 'product' }, t('app.name'))),
       h('nav', {},
         h('a', { href: '/' }, t('nav.frame')),
-        h('a', { href: '/gallery', 'aria-current': active === 'gallery' ? 'page' : false }, t('nav.gallery')),
-        h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, t('nav.admin'))),
+        u.role !== 'viewer' ? h('a', { href: '/gallery', 'aria-current': active === 'gallery' ? 'page' : false }, t('nav.gallery')) : null,
+        u.role !== 'viewer' ? h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, admin ? t('nav.admin') : t('nav.upload')) : null),
+      h('span', { class: 'who' }, `${u.name} · ${t(`role.${u.role}`)}`),
       sel,
       h('button', { type: 'button', onclick: async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login'; } }, t('nav.logout')));
     document.getElementById('top')?.replaceWith(bar);
     brandFallback(bar);
   }
 
-  window.FR = { t, h, api, init, header, thumb, applyI18n, brandFallback, get lang() { return lang; } };
+  window.FR = { t, h, api, init, header, thumb, me, err, applyI18n, brandFallback, get lang() { return lang; } };
 })();

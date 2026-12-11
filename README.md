@@ -16,7 +16,10 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
    `ghcr.io/mikaelkandreasen/frame` (takes about 2 minutes). Compose also contains a `build:` section, the same
    as Photobooth, so Dockhand can build it itself if the image is not there.
 3. **Dockhand.** Add a stack from Git: repo `Frame`, branch `main`, compose file `docker-compose.yml`.
-   Set the environment variable `FRAME_PASSWORD` and deploy. Open `http://<server>:3070` and sign in.
+   Set `FRAME_PASSWORD` (and optionally `FRAME_OWNER`, default `owner`) and deploy. On the **first start only**, this
+   creates the first account, the owner. Open `http://<server>:3070` and sign in with user name + password. After
+   that, `FRAME_PASSWORD` is ignored: users and passwords are managed in the app. Without `FRAME_PASSWORD` a
+   password is generated and written to the log and to `initial-password.txt` in the data volume.
    The health check is `/healthz`.
 4. **Jottacloud.** Do this once, in a shell on the server:
    1. In Jottacloud's web app: Settings, Security, *Personal login token*. Create a token.
@@ -31,12 +34,25 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
    app and point `JOTTA_PATH` at the folder it backs up to. Anything else you put in the folder shows up too.
 5. **Internet access (optional).** Add a hostname in your Cloudflare tunnel, for example `frame.saem.dk`,
    pointing at `http://<server>:3070`. The cookie is marked `Secure` when the tunnel sends `X-Forwarded-Proto: https`.
+   **Also set `TRUST_PROXY=true`** in the stack so login throttling and the activity log see the real visitor IP
+   (from `CF-Connecting-IP`) and not the tunnel's. If the browser reports "bad origin" after that, add the host name
+   to `ALLOWED_ORIGINS` (for example `frame.saem.dk`). Only turn `TRUST_PROXY` on when everything reaches Frame through
+   the proxy: with it on, anyone who can reach the port directly could fake their IP. Set `FRAME_BIND=127.0.0.1`
+   if cloudflared runs on the same host as Frame; when it runs on another host (nuc14 to nuc10), keep the default and
+   close the port to everything except that host in your firewall.
 6. **The frame.** Open the address in any browser on a tablet or an old PC, sign in, then double-click
    (or tap the fullscreen button that shows when you touch the screen). The screen stays on while the page is open
    (Wake Lock, needs https or localhost). The device stays signed in for more than a year.
 
 ## Using it
 
+- **Roles.** `owner` can do everything, including managing admins. `admin` manages photos, settings, family and
+  frame accounts. `family` can add photos and delete their own. `viewer` can only see the slideshow, use it for
+  each frame/tablet (long session, no access to management). Create accounts under *Users* on `/admin`.
+  **Upgrading from v0.2.x:** everybody must sign in once more (the old shared password is now the owner's password,
+  user name `owner`). Create a `viewer` account for each frame and sign the tablet in with it.
+- Under *Devices* you see where each account is signed in and can sign a device out. *Activity* shows the latest
+  logins, uploads and changes. Too many wrong passwords from one address or for one name makes login wait 10 minutes.
 - `/` is the frame. Touch or move the mouse for the controls (previous, pause, next, fullscreen, manage).
   Keys: arrows, space (pause), `F` (fullscreen).
 - `/admin` shows how many photos were found, lets you add photos from the device you are on, change the
@@ -54,8 +70,11 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `FRAME_PASSWORD` | required in compose | Login password. Without it the app generates one and prints it in the log. |
-| `FRAME_PORT` | `3070` | Port on the host. |
+| `FRAME_PASSWORD` | empty | Password of the first account, used on the very first start only. Empty: one is generated. |
+| `FRAME_OWNER` | `owner` | User name of that first account. |
+| `TRUST_PROXY` | `false` | `true` behind Cloudflare Tunnel / a reverse proxy: use the visitor IP from proxy headers. |
+| `ALLOWED_ORIGINS` | empty | Extra host names allowed to send changes, comma separated. Normally not needed. |
+| `FRAME_PORT` / `FRAME_BIND` | `3070` / `0.0.0.0` | Port and address on the host. |
 | `LIBRARY_DIR` | `/photos` | Read-only folder with photos (any folder works, it is scanned recursively). |
 | `JOTTA_PATH` | empty | Path inside Jottacloud for the sync service. Empty means the sync service is idle. |
 | `SYNC_MINUTES` | `15` | How often the sync runs. |
@@ -69,10 +88,24 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   Phone uploads through `/admin` are converted to JPEG in the browser, so they are fine.
 - Photos are shown in their original size, from the server. Phone photos from Jottacloud are 3 to 8 MB each.
   That is fine at home, over the internet the next photo is loaded in advance to hide the wait.
-- "Newest first" and the date in the caption use the file's modification date, not the date the photo was taken.
+- "Newest first", "On this day" and the date in the caption use the date the photo was taken (EXIF) when the file has
+  one, otherwise the file's modification date. Photos added from phones keep their date taken, the browser strips
+  location and other metadata when it shrinks the photo. Jottacloud photos are read in the background after sync.
 - Thumbnails are generated by the browser the first time you open the gallery, so the very first view of a large
   Jottacloud folder is slow, after that they come from the cache.
-- One password for everything. Anyone with the password can open the management page.
+- Passwords are hashed with scrypt (Node 22 has no built-in Argon2id and the app has no npm dependencies; scrypt is
+  accepted by OWASP). Owner and admin sessions last 7 days, family 30, frame (viewer) accounts 365.
+- Not in 0.3.0, planned: guest upload by QR code with an approval inbox, albums and favourites, HEIC, comparing
+  Jottacloud and phone photos for duplicates, several frames with their own albums, Home Assistant, server-side
+  re-encoding of uploads.
+
+## Backup
+
+`scripts/backup.sh` writes `backups/frame-<date>.tar.gz` with users/settings/uploads (`frame-data`) and the
+Jottacloud login (`frame-rclone-config`); `INCLUDE_LIBRARY=1` adds the Jottacloud copy. `scripts/restore.sh <file>`
+puts it back (stop the stack first). The scripts are untested against a live Docker host, try a restore on a spare
+machine before you rely on them. The archive contains secrets, keep it private. Upgrading never touches the volumes,
+and the database file is copied to `frame.db.before-vN` before a migration changes it.
 
 ## Develop
 

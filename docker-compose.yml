@@ -12,10 +12,16 @@ services:
     container_name: frame
     restart: unless-stopped
     ports:
-      - "${FRAME_PORT:-3070}:3000"
+      - "${FRAME_BIND:-0.0.0.0}:${FRAME_PORT:-3070}:3000"
     environment:
       TZ: Europe/Copenhagen
-      FRAME_PASSWORD: ${FRAME_PASSWORD:?Set FRAME_PASSWORD in the stack environment}
+      # Only used on the very first start, to create the first account (the owner). Later changes are made in the app.
+      FRAME_PASSWORD: ${FRAME_PASSWORD:-}
+      FRAME_OWNER: ${FRAME_OWNER:-owner}
+      # true when Frame sits behind Cloudflare Tunnel / a reverse proxy: then the real visitor IP is read from the proxy headers.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # Extra host names that may send changes to Frame, comma separated (e.g. frame.example.com)
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       LIBRARY_DIR: /photos
     volumes:
       - frame-data:/data
@@ -38,8 +44,16 @@ services:
     command:
       - |
         while true; do
+          NOW=$$(date +%s)
           if [ -f /config/rclone/rclone.conf ] && [ -n "$$JOTTA_PATH" ]; then
-            rclone sync "jotta:$$JOTTA_PATH" /photos --ignore-case --include "*.{jpg,jpeg,png,webp,gif,avif}" --transfers 4 --log-level NOTICE || echo "sync failed, will retry"
+            if rclone sync "jotta:$$JOTTA_PATH" /photos --ignore-case --include "*.{jpg,jpeg,png,webp,gif,avif}" --exclude ".sync-status.json" --transfers 4 --log-level NOTICE; then
+              N=$$(find /photos -type f ! -name ".*" | wc -l)
+              echo "{\"ok\":true,\"at\":$$NOW,\"lastOk\":$$NOW,\"files\":$$N}" > /photos/.sync-status.json
+            else
+              echo "sync failed, will retry"
+              LAST=$$(sed -n 's/.*"lastOk":\([0-9]*\).*/\1/p' /photos/.sync-status.json 2>/dev/null)
+              echo "{\"ok\":false,\"at\":$$NOW,\"lastOk\":$${LAST:-0},\"files\":0}" > /photos/.sync-status.json
+            fi
           else
             echo "jotta-sync is idle: configure rclone and set JOTTA_PATH (see README)"
           fi

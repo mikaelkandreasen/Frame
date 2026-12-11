@@ -1,0 +1,65 @@
+'use strict';
+const fs = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+
+// Same pattern as Photobooth: numbered migrations, a copy of the database file before each upgrade.
+const MIGRATIONS = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        role TEXT NOT NULL CHECK (role IN ('owner','admin','family','viewer')),
+        pw_hash TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        created_by TEXT
+      );
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        ua TEXT,
+        ip TEXT
+      );
+      CREATE TABLE audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        user_name TEXT,
+        role TEXT,
+        ip TEXT,
+        action TEXT NOT NULL,
+        detail TEXT
+      );
+      CREATE TABLE login_fail (k TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX login_fail_k ON login_fail (k, at);
+      CREATE TABLE photo_dates (id TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, taken INTEGER);
+      CREATE TABLE uploads (file TEXT PRIMARY KEY, user_id TEXT, user_name TEXT, at INTEGER);
+    `,
+  },
+];
+
+function openDb(file) {
+  const existed = fs.existsSync(file);
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, at INTEGER NOT NULL)');
+  const done = new Set(db.prepare('SELECT version FROM schema_migrations').all().map((r) => r.version));
+  for (const m of MIGRATIONS) {
+    if (done.has(m.version)) continue;
+    if (existed && done.size > 0) fs.copyFileSync(file, `${file}.before-v${m.version}`);
+    db.exec('BEGIN');
+    try {
+      db.exec(m.sql);
+      db.prepare('INSERT INTO schema_migrations (version, at) VALUES (?, ?)').run(m.version, Date.now());
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  }
+  return db;
+}
+
+module.exports = { openDb };

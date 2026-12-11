@@ -5,6 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const body = document.body;
   const layers = [$('layerA'), $('layerB')];
+  // the frame account (role viewer) only shows photos: no link to the management pages
+  FR.me().then((u) => { if (u.role === 'viewer') document.querySelectorAll('a[href="/admin"]').forEach((a) => { a.hidden = true; }); }).catch(() => {});
 
   let settings = null;
   let version = null;
@@ -31,12 +33,22 @@
     return a;
   }
 
-  function buildOrder(keepId) {
-    const list = photos.slice();
-    if (settings.order === 'newest') list.sort((a, b) => b.mtime - a.mtime);
+  function makeOrder() {
+    let list = photos.slice();
+    if (settings.order === 'newest') list.sort((a, b) => b.date - a.date);
     else if (settings.order === 'name') list.sort((a, b) => `${a.folder}/${a.name}`.localeCompare(`${b.folder}/${b.name}`, undefined, { numeric: true }));
     else shuffle(list);
-    order = list;
+    if (settings.onThisDay) {
+      // photos taken on today's date in an earlier year come first
+      const now = new Date();
+      const hit = (p) => { const d = new Date(p.date); return d.getMonth() === now.getMonth() && d.getDate() === now.getDate() && d.getFullYear() < now.getFullYear(); };
+      list = [...shuffle(list.filter(hit)), ...list.filter((p) => !hit(p))];
+    }
+    return list;
+  }
+
+  function buildOrder(keepId) {
+    order = makeOrder();
     pos = keepId ? order.findIndex((p) => p.id === keepId) : -1;
   }
 
@@ -59,7 +71,7 @@
     const el = $('caption');
     if (!settings.showCaption) { el.hidden = true; return; }
     const folder = p.folder.split('/').pop();
-    const date = new Date(p.mtime).toLocaleDateString(FR.lang, { month: 'long', year: 'numeric' });
+    const date = new Date(p.date).toLocaleDateString(FR.lang, { month: 'long', year: 'numeric' });
     el.textContent = folder ? `${folder} · ${date}` : date;
     el.hidden = false;
   }
@@ -86,7 +98,7 @@
       pos = (pos + dir + order.length) % order.length;
       if (pos === 0 && dir > 0 && settings.order === 'shuffle' && order.length > 1) {
         const last = shown?.id;
-        shuffle(order);
+        order = makeOrder();
         if (order[0].id === last) [order[0], order[1]] = [order[1], order[0]];
       }
       const p = order[pos];
@@ -134,10 +146,11 @@
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
     const prevOrder = settings?.order;
+    const prevOtd = settings?.onThisDay;
     settings = d.settings;
     applySettings();
-    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime), 0)}`;
-    if (sig !== listSig || prevOrder !== settings.order) {
+    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}`;
+    if (sig !== listSig || prevOrder !== settings.order || prevOtd !== settings.onThisDay) {
       photos = d.photos;
       listSig = sig;
       buildOrder(shown?.id);

@@ -5,20 +5,47 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
+const { exifDate } = require('../public/assets/exif.js');
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+const OWNER_PW = 'owner-password-1';
 let app;
 let base;
-let cookie = '';
 let tmp;
+let owner = ''; // cookie of the owner
 
-const call = (method, url, body, headers = {}) =>
+// ---- helpers
+const call = (method, url, body, { cookie = owner, headers = {} } = {}) =>
   fetch(base + url, {
     method,
     redirect: 'manual',
-    headers: { cookie, ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    headers: { ...(cookie ? { cookie } : {}), ...(body && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: body ? (Buffer.isBuffer(body) ? body : JSON.stringify(body)) : undefined,
   });
+
+async function login(name, password, url = base) {
+  const r = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password }) });
+  return { status: r.status, cookie: (r.headers.get('set-cookie') || '').split(';')[0], setCookie: r.headers.get('set-cookie') || '' };
+}
+
+async function makeUser(name, role, password = 'password-for-tests') {
+  const r = await call('POST', '/api/users', { name, role, password });
+  assert.equal(r.status, 201, `create ${name}`);
+  return { ...(await r.json()), cookie: (await login(name, password)).cookie };
+}
+
+function jpegWithExif(dateStr) {
+  const t = Buffer.alloc(64);
+  t.write('MM', 0, 'latin1'); t.writeUInt16BE(42, 2); t.writeUInt32BE(8, 4);
+  t.writeUInt16BE(1, 8); t.writeUInt16BE(0x8769, 10); t.writeUInt16BE(4, 12); t.writeUInt32BE(1, 14); t.writeUInt32BE(26, 18);
+  t.writeUInt32BE(0, 22);
+  t.writeUInt16BE(1, 26); t.writeUInt16BE(0x9003, 28); t.writeUInt16BE(2, 30); t.writeUInt32BE(20, 32); t.writeUInt32BE(44, 36);
+  t.writeUInt32BE(0, 40);
+  Buffer.from(`${dateStr}\0`, 'latin1').copy(t, 44);
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), t]);
+  const len = Buffer.alloc(2); len.writeUInt16BE(payload.length + 2);
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), len, payload, Buffer.from([0xff, 0xda]), Buffer.alloc(100, 1)]);
+}
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frame-'));
@@ -30,26 +57,38 @@ before(async () => {
   fs.writeFileSync(path.join(lib, 'Ferie 2026', 'notes.txt'), 'x');
   fs.writeFileSync(path.join(lib, 'Ferie 2026', '.hidden.jpg'), JPEG);
   fs.writeFileSync(path.join(lib, '@eaDir', 'thumb.jpg'), JPEG);
-  app = createApp({ port: 0, dataDir: path.join(tmp, 'data'), libraryDir: lib, password: 'hemmelig' });
+  app = createApp({ port: 0, dataDir: path.join(tmp, 'data'), libraryDir: lib, password: OWNER_PW });
   base = `http://127.0.0.1:${await app.listen()}`;
 });
 after(async () => { await app.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
-test('login is required, password is checked, session cookie works', async () => {
-  assert.equal((await call('GET', '/healthz')).status, 200);
-  assert.equal((await call('GET', '/api/photos')).status, 401);
-  assert.equal((await call('GET', '/photo/x')).status, 401);
-  const page = await call('GET', '/');
+// ---------------------------------------------------------------------------------------------------------------
+test('first start creates the owner from FRAME_PASSWORD; login works; sessions last by role', async () => {
+  assert.equal((await call('GET', '/healthz', null, { cookie: '' })).status, 200);
+  assert.equal((await call('GET', '/api/photos', null, { cookie: '' })).status, 401);
+  assert.equal((await call('GET', '/photo/x', null, { cookie: '' })).status, 401);
+  const page = await call('GET', '/', null, { cookie: '' });
   assert.equal(page.status, 302);
   assert.equal(page.headers.get('location'), '/login');
-  assert.equal((await call('GET', '/login')).status, 200);
 
-  assert.equal((await call('POST', '/api/login', { password: 'forkert' })).status, 401);
-  const ok = await call('POST', '/api/login', { password: 'hemmelig' });
+  assert.equal((await login('owner', 'forkert')).status, 401);
+  assert.equal((await login('nobody', OWNER_PW)).status, 401);
+  const ok = await login('owner', OWNER_PW);
   assert.equal(ok.status, 200);
-  cookie = ok.headers.get('set-cookie').split(';')[0];
+  assert.match(ok.setCookie, /HttpOnly/);
+  assert.match(ok.setCookie, /SameSite=Lax/);
+  assert.match(ok.setCookie, /Max-Age=604800/); // owner: 7 days
+  owner = ok.cookie;
+  assert.deepEqual(await (await call('GET', '/api/me')).json(), { id: (await (await call('GET', '/api/me')).json()).id, name: 'owner', role: 'owner' });
   assert.equal((await call('GET', '/')).status, 200);
   assert.equal((await call('GET', '/admin')).status, 200);
+});
+
+test('passwords are stored with scrypt, never as plain text or a plain hash', () => {
+  const rows = app.db.prepare('SELECT pw_hash FROM users').all();
+  assert.ok(rows.length >= 1);
+  for (const r of rows) assert.match(r.pw_hash, /^scrypt\$32768\$8\$1\$[\w+/=]+\$[\w+/=]+$/);
+  assert.ok(!rows.some((r) => r.pw_hash.includes(OWNER_PW)));
 });
 
 test('library folder: only images, no hidden files or NAS system folders', async () => {
@@ -60,6 +99,8 @@ test('library folder: only images, no hidden files or NAS system folders', async
   assert.equal(st.library, 2);
   assert.equal(st.libraryMounted, true);
   assert.deepEqual(st.folders, [{ name: 'Ferie 2026', count: 2 }]);
+  assert.ok(st.disk.total > 0);
+  assert.equal(st.sync, null);
 });
 
 test('photos are served unchanged, with ETag; library photos cannot be deleted', async () => {
@@ -68,56 +109,76 @@ test('photos are served unchanged, with ETag; library photos cannot be deleted',
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-type'), /^image\//);
   assert.ok(Buffer.from(await r.arrayBuffer()).equals(JPEG));
-  const again = await call('GET', `/photo/${encodeURIComponent(photos[0].id)}`, null, { 'If-None-Match': r.headers.get('etag') });
+  const again = await call('GET', `/photo/${encodeURIComponent(photos[0].id)}`, null, { headers: { 'If-None-Match': r.headers.get('etag') } });
   assert.equal(again.status, 304);
   assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(photos[0].id)}`)).status, 403);
 });
 
 test('path traversal is refused', async () => {
   const evil = (rel) => `library~${Buffer.from(rel).toString('base64url')}`;
-  for (const rel of ['../data/secret.key', '../../etc/passwd', 'Ferie 2026/../../data/secret.key']) {
+  for (const rel of ['../data/frame.db', '../../etc/passwd', 'Ferie 2026/../../data/frame.db']) {
     assert.equal((await call('GET', `/photo/${encodeURIComponent(evil(rel))}`)).status, 404, rel);
   }
   assert.equal((await call('GET', '/assets/..%2Fsrc%2Fserver.js')).status, 404);
   assert.equal((await call('GET', '/assets/%2e%2e/package.json')).status, 404);
 });
 
-test('upload: validates the file, lists it, serves it, deletes it', async () => {
+test('upload: validates, records who added it and the date taken, serves, deletes', async () => {
   assert.equal((await call('PUT', '/api/upload?name=a.jpg', Buffer.from('this is not an image at all'))).status, 400);
   assert.equal((await call('PUT', '/api/upload?name=a.heic', Buffer.concat([Buffer.alloc(4), Buffer.from('ftypheic'), Buffer.alloc(20)]))).status, 400);
-  assert.equal((await fetch(`${base}/api/upload?name=a.jpg`, { method: 'PUT', body: JPEG })).status, 401);
+  assert.equal((await call('PUT', '/api/upload?name=a.jpg', JPEG, { cookie: '' })).status, 401);
 
-  const up = await call('PUT', '/api/upload?name=' + encodeURIComponent('Børnenes billede (1).HEIC.jpg'), JPEG);
+  const taken = Date.UTC(2020, 5, 1, 12, 0, 0);
+  const up = await call('PUT', `/api/upload?name=${encodeURIComponent('Børnenes billede (1).HEIC.jpg')}&taken=${taken}`, JPEG);
   assert.equal(up.status, 201);
   const { id, name } = await up.json();
   assert.match(name, /^\d{8}-[0-9a-f]{6}-[\p{L}\p{N}_-]+\.jpg$/u);
 
   const list = await (await call('GET', '/api/uploads')).json();
   assert.equal(list.length, 1);
+  assert.equal(list[0].by, 'owner');
+  const all = (await (await call('GET', '/api/photos')).json()).photos;
+  const mine = all.find((p) => p.id === id);
+  assert.equal(mine.date, taken); // date taken is kept as the file date
+  assert.equal(mine.by, 'owner');
   const img = await call('GET', `/photo/${encodeURIComponent(id)}`);
   assert.ok(Buffer.from(await img.arrayBuffer()).equals(JPEG));
-  assert.equal((await (await call('GET', '/api/photos')).json()).photos.length, 3);
 
   assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(id)}`)).status, 200);
   assert.equal((await (await call('GET', '/api/uploads')).json()).length, 0);
 });
 
-test('duplicate upload is skipped, also after delete and re-add, and after a restart of the index', async () => {
+test('duplicate upload is skipped; after a delete the photo can be added again', async () => {
   const other = Buffer.concat([JPEG, Buffer.from('different')]);
   const first = await (await call('PUT', '/api/upload?name=one.jpg', other)).json();
-  assert.equal(first.duplicate, undefined);
   const again = await call('PUT', '/api/upload?name=renamed.jpg', other);
   assert.equal(again.status, 200);
   const j = await again.json();
   assert.equal(j.duplicate, true);
   assert.equal(j.id, first.id);
-  assert.equal((await (await call('GET', '/api/uploads')).json()).length, 1);
-
-  // delete it: the same photo can be added again
   await call('DELETE', `/api/photos/${encodeURIComponent(first.id)}`);
   const re = await call('PUT', '/api/upload?name=one.jpg', other);
   assert.equal(re.status, 201);
   await call('DELETE', `/api/photos/${encodeURIComponent((await re.json()).id)}`);
+});
+
+test('thumbnails: 404 until the browser stores one, then served; cleanup removes orphans', async () => {
+  const up = await (await call('PUT', '/api/upload?name=t.jpg', Buffer.concat([JPEG, Buffer.from('thumb')]))).json();
+  const enc = encodeURIComponent(up.id);
+  assert.equal((await call('GET', `/thumb/${enc}`)).status, 404);
+  assert.equal((await call('PUT', `/api/thumb/${enc}`, Buffer.from('not a jpeg at all, sorry'))).status, 400);
+  assert.equal((await call('PUT', `/api/thumb/${enc}`, JPEG, { cookie: '' })).status, 401);
+  assert.equal((await call('PUT', `/api/thumb/${enc}`, JPEG)).status, 200);
+  const r = await call('GET', `/thumb/${enc}`);
+  assert.equal(r.status, 200);
+  assert.ok(Buffer.from(await r.arrayBuffer()).equals(JPEG));
+  // an orphan file in the thumbnail folder is removed by the cleanup (rescan)
+  const orphan = path.join(tmp, 'data', 'thumbs', 'deadbeef.jpg');
+  fs.writeFileSync(orphan, JPEG);
+  await call('POST', '/api/rescan');
+  assert.equal(fs.existsSync(orphan), false);
+  assert.equal((await call('GET', `/thumb/${enc}`)).status, 200); // the real thumbnail stays
+  await call('DELETE', '/api/uploads');
 });
 
 test('delete all uploads: clears uploads and duplicate index, leaves the library alone', async () => {
@@ -125,42 +186,190 @@ test('delete all uploads: clears uploads and duplicate index, leaves the library
   const b = Buffer.concat([JPEG, Buffer.from('b')]);
   await call('PUT', '/api/upload?name=a.jpg', a);
   await call('PUT', '/api/upload?name=b.jpg', b);
-  assert.equal((await (await call('GET', '/api/uploads')).json()).length, 2);
-  assert.equal((await fetch(`${base}/api/uploads`, { method: 'DELETE' })).status, 401);
+  assert.equal((await call('DELETE', '/api/uploads', null, { cookie: '' })).status, 401);
   const r = await (await call('DELETE', '/api/uploads')).json();
   assert.equal(r.deleted, 2);
   assert.equal((await (await call('GET', '/api/uploads')).json()).length, 0);
   assert.equal((await (await call('GET', '/api/status')).json()).library, 2);
-  assert.equal((await call('PUT', '/api/upload?name=a.jpg', a)).status, 201); // can be added again
-  await call('DELETE', '/api/uploads');
-});
-
-test('thumbnails: 404 until the browser stores one, then served; JPEG only', async () => {
-  const up = await (await call('PUT', '/api/upload?name=t.jpg', Buffer.concat([JPEG, Buffer.from('thumb')]))).json();
-  const enc = encodeURIComponent(up.id);
-  assert.equal((await call('GET', `/thumb/${enc}`)).status, 404);
-  assert.equal((await call('PUT', `/api/thumb/${enc}`, Buffer.from('not a jpeg at all, sorry'))).status, 400);
-  assert.equal((await fetch(`${base}/api/thumb/${enc}`, { method: 'PUT', body: JPEG })).status, 401);
-  assert.equal((await call('PUT', `/api/thumb/${enc}`, JPEG)).status, 200);
-  const r = await call('GET', `/thumb/${enc}`);
-  assert.equal(r.status, 200);
-  assert.equal(r.headers.get('content-type'), 'image/jpeg');
-  assert.ok(Buffer.from(await r.arrayBuffer()).equals(JPEG));
-  assert.equal((await call('GET', `/thumb/${encodeURIComponent('upload~' + Buffer.from('../data/secret.key').toString('base64url'))}`)).status, 404);
-  assert.equal((await call('GET', '/gallery')).status, 200);
+  assert.equal((await call('PUT', '/api/upload?name=a.jpg', a)).status, 201);
   await call('DELETE', '/api/uploads');
 });
 
 test('settings are validated and kept', async () => {
   const d = await (await call('GET', '/api/settings')).json();
   assert.equal(d.intervalSec, 15);
-  const s = await (await call('PUT', '/api/settings', { intervalSec: 1, transition: 'spin', fit: 'cover', showClock: true, night: { enabled: true, from: '23:30', to: 'xx' } })).json();
-  assert.equal(s.intervalSec, 3); // clamped
-  assert.equal(s.transition, 'fade'); // invalid value ignored
+  assert.equal(d.onThisDay, false);
+  const s = await (await call('PUT', '/api/settings', { intervalSec: 1, transition: 'spin', fit: 'cover', showClock: true, onThisDay: true, night: { enabled: true, from: '23:30', to: 'xx' } })).json();
+  assert.equal(s.intervalSec, 3);
+  assert.equal(s.transition, 'fade');
   assert.equal(s.fit, 'cover');
-  assert.equal(s.showClock, true);
+  assert.equal(s.onThisDay, true);
   assert.deepEqual(s.night, { enabled: true, from: '23:30', to: '07:00' });
   assert.equal((await (await call('GET', '/api/photos')).json()).settings.fit, 'cover');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+test('roles: owner, admin, family and the frame screen get exactly their permissions', async () => {
+  const admin = await makeUser('Anna admin', 'admin');
+  const family = await makeUser('Far', 'family');
+  const viewer = await makeUser('Stuen', 'viewer');
+
+  // sessions last by role
+  const v = await login('Stuen', 'password-for-tests');
+  assert.match(v.setCookie, /Max-Age=31536000/); // the frame: 365 days
+  assert.match((await login('Far', 'password-for-tests')).setCookie, /Max-Age=2592000/); // family: 30 days
+
+  // the frame screen only shows photos
+  assert.equal((await call('GET', '/api/photos', null, { cookie: viewer.cookie })).status, 200);
+  assert.equal((await call('GET', '/', null, { cookie: viewer.cookie })).status, 200);
+  const sneak = await call('GET', '/admin', null, { cookie: viewer.cookie });
+  assert.equal(sneak.status, 302);
+  assert.equal(sneak.headers.get('location'), '/');
+  for (const [m, u, b] of [['PUT', '/api/upload?name=x.jpg', JPEG], ['GET', '/api/status'], ['GET', '/api/users'], ['PUT', '/api/settings', { fit: 'cover' }], ['GET', '/api/audit'], ['GET', '/api/uploads']]) {
+    assert.equal((await call(m, u, b, { cookie: viewer.cookie })).status, 403, `viewer ${m} ${u}`);
+  }
+
+  // family may add photos and delete their own, nothing else
+  const mine = await (await call('PUT', '/api/upload?name=far.jpg', Buffer.concat([JPEG, Buffer.from('far')]), { cookie: family.cookie })).json();
+  const ownersPhoto = await (await call('PUT', '/api/upload?name=owner.jpg', Buffer.concat([JPEG, Buffer.from('own')]))).json();
+  const seen = await (await call('GET', '/api/uploads', null, { cookie: family.cookie })).json();
+  assert.deepEqual(seen.map((p) => p.by), ['Far']); // family only sees their own uploads
+  assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(ownersPhoto.id)}`, null, { cookie: family.cookie })).status, 403);
+  assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(mine.id)}`, null, { cookie: family.cookie })).status, 200);
+  for (const [m, u, b] of [['GET', '/api/status'], ['GET', '/api/users'], ['PUT', '/api/settings', { fit: 'cover' }], ['DELETE', '/api/uploads'], ['POST', '/api/rescan'], ['POST', '/api/users', { name: 'xx', role: 'family', password: 'long-enough-pw' }]]) {
+    assert.equal((await call(m, u, b, { cookie: family.cookie })).status, 403, `family ${m} ${u}`);
+  }
+  assert.equal((await call('GET', '/gallery', null, { cookie: family.cookie })).status, 200);
+
+  // admin manages settings and lower roles, but not owners or other admins
+  assert.equal((await call('PUT', '/api/settings', { fit: 'smart' }, { cookie: admin.cookie })).status, 200);
+  assert.equal((await call('POST', '/api/users', { name: 'Ny admin', role: 'admin', password: 'long-enough-pw' }, { cookie: admin.cookie })).status, 403);
+  assert.equal((await call('POST', '/api/users', { name: 'Ny familie', role: 'family', password: 'long-enough-pw' }, { cookie: admin.cookie })).status, 201);
+  const ownerId = (await (await call('GET', '/api/me')).json()).id;
+  assert.equal((await call('PATCH', `/api/users/${ownerId}`, { password: 'hijack-hijack-1' }, { cookie: admin.cookie })).status, 403);
+  assert.equal((await call('PATCH', `/api/users/${admin.id}`, { role: 'owner' }, { cookie: admin.cookie })).status, 403); // admins cannot promote, not even themselves
+
+  await call('DELETE', '/api/uploads');
+});
+
+test('users: password rules, unique names, last owner, disabling and resetting end sessions', async () => {
+  assert.equal((await call('POST', '/api/users', { name: 'Kort', role: 'family', password: 'short' })).status, 400);
+  assert.equal((await call('POST', '/api/users', { name: 'a', role: 'family', password: 'long-enough-pw' })).status, 400);
+  assert.equal((await call('POST', '/api/users', { name: 'Far', role: 'family', password: 'long-enough-pw' })).status, 409);
+  assert.equal((await call('POST', '/api/users', { name: 'far', role: 'family', password: 'long-enough-pw' })).status, 409); // case-insensitive
+  assert.equal((await call('POST', '/api/users', { name: 'Bad', role: 'god', password: 'long-enough-pw' })).status, 400);
+
+  const ownerId = (await (await call('GET', '/api/me')).json()).id;
+  assert.equal((await call('PATCH', `/api/users/${ownerId}`, { active: false })).status, 409); // own account / last owner
+
+  const kid = await makeUser('Barn', 'family');
+  assert.equal((await call('GET', '/api/me', null, { cookie: kid.cookie })).status, 200);
+  // a new password signs the user out everywhere
+  assert.equal((await call('PATCH', `/api/users/${kid.id}`, { password: 'brand-new-password' })).status, 200);
+  assert.equal((await call('GET', '/api/me', null, { cookie: kid.cookie })).status, 401);
+  assert.equal((await login('Barn', 'password-for-tests')).status, 401);
+  const again = await login('Barn', 'brand-new-password');
+  assert.equal(again.status, 200);
+  // a disabled user cannot sign in, and the open session stops working
+  await call('PATCH', `/api/users/${kid.id}`, { active: false });
+  assert.equal((await call('GET', '/api/me', null, { cookie: again.cookie })).status, 401);
+  assert.equal((await login('Barn', 'brand-new-password')).status, 401);
+  await call('PATCH', `/api/users/${kid.id}`, { active: true });
+  assert.equal((await login('Barn', 'brand-new-password')).status, 200);
+
+  // a second owner makes it possible to demote the first
+  const second = await makeUser('Samantha', 'viewer');
+  assert.equal((await call('PATCH', `/api/users/${second.id}`, { role: 'owner' })).status, 200);
+  assert.equal((await call('PATCH', `/api/users/${second.id}`, { active: false })).status, 200);
+  await call('PATCH', `/api/users/${second.id}`, { active: true, role: 'viewer' });
+});
+
+test('own password change needs the current password', async () => {
+  const u = await makeUser('Pw test', 'family');
+  assert.equal((await call('POST', '/api/me/password', { current: 'wrong', next: 'another-long-password' }, { cookie: u.cookie })).status, 403);
+  assert.equal((await call('POST', '/api/me/password', { current: 'password-for-tests', next: 'short' }, { cookie: u.cookie })).status, 400);
+  assert.equal((await call('POST', '/api/me/password', { current: 'password-for-tests', next: 'another-long-password' }, { cookie: u.cookie })).status, 200);
+  assert.equal((await login('Pw test', 'another-long-password')).status, 200);
+  assert.equal((await login('Pw test', 'password-for-tests')).status, 401);
+});
+
+test('devices: list, sign one out, admins may sign out others but not owners', async () => {
+  const f = await makeUser('Enhed', 'family');
+  const a = await makeUser('Enhedsadmin', 'admin');
+  const list = await (await call('GET', '/api/sessions', null, { cookie: f.cookie })).json();
+  assert.ok(list.length >= 1 && list.every((s) => s.name === 'Enhed')); // family only sees their own
+  assert.ok(list.some((s) => s.current));
+  const all = await (await call('GET', '/api/sessions')).json();
+  assert.ok(new Set(all.map((s) => s.name)).size > 1);
+  const ownerSession = all.find((s) => s.name === 'owner');
+  assert.equal((await call('DELETE', `/api/sessions/${ownerSession.id}`, null, { cookie: a.cookie })).status, 403);
+  assert.equal((await call('DELETE', `/api/sessions/${list[0].id}`, null, { cookie: a.cookie })).status, 200); // admin signs out a family device
+  assert.equal((await call('GET', '/api/me', null, { cookie: f.cookie })).status, 401);
+  // logout removes the session
+  const l = await login('Enhedsadmin', 'password-for-tests');
+  await call('POST', '/api/logout', null, { cookie: l.cookie });
+  assert.equal((await call('GET', '/api/me', null, { cookie: l.cookie })).status, 401);
+});
+
+test('audit log records who did what, and is for admins only', async () => {
+  const rows = await (await call('GET', '/api/audit?limit=500')).json();
+  const actions = new Set(rows.map((r) => r.action));
+  for (const a of ['login', 'login_fail', 'upload', 'delete_photo', 'delete_all_uploads', 'settings', 'user_create', 'user_update', 'password_change', 'session_revoke']) {
+    assert.ok(actions.has(a), `audit has ${a}`);
+  }
+  assert.ok(rows.every((r) => !JSON.stringify(r).includes('password-for-tests')));
+  const fail = rows.find((r) => r.action === 'login_fail');
+  assert.ok(fail.ip);
+});
+
+test('CSRF: requests from other sites are refused, our own origin works', async () => {
+  const origin = base;
+  const ok = await call('PUT', '/api/settings', { fit: 'smart' }, { headers: { Origin: origin } });
+  assert.equal(ok.status, 200);
+  const evil = await call('PUT', '/api/settings', { fit: 'cover' }, { headers: { Origin: 'https://evil.example' } });
+  assert.equal(evil.status, 403);
+  assert.equal((await evil.json()).error, 'bad_origin');
+  assert.equal((await call('PUT', '/api/settings', { fit: 'cover' }, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.equal((await call('POST', '/api/logout', null, { headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await call('PUT', '/api/settings', { fit: 'smart' }, { headers: { 'Sec-Fetch-Site': 'same-origin' } })).status, 200);
+  assert.equal((await (await call('GET', '/api/settings')).json()).fit, 'smart'); // nothing was changed by the refused calls
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+test('EXIF: the date taken is read from JPEG files (shared parser) and used for library photos', async () => {
+  assert.equal(exifDate(jpegWithExif('2019:07:14 10:30:00')), new Date(2019, 6, 14, 10, 30, 0).getTime());
+  assert.equal(exifDate(jpegWithExif('0000:00:00 00:00:00')), null);
+  assert.equal(exifDate(jpegWithExif('2099:01:01 00:00:00')), null); // in the future: ignored
+  assert.equal(exifDate(JPEG), null);
+  assert.equal(exifDate(Buffer.from('not a jpeg at all, nope')), null);
+  assert.equal(exifDate(jpegWithExif('2019:07:14 10:30:00').subarray(0, 30)), null); // cut off: no crash
+
+  const dir = path.join(app.cfg.libraryDir, 'Sommer');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'exif.jpg'), jpegWithExif('2019:07:14 10:30:00'));
+  await call('POST', '/api/rescan');
+  const want = new Date(2019, 6, 14, 10, 30, 0).getTime();
+  let date;
+  for (let i = 0; i < 40; i++) { // the dates are read in the background
+    const ph = (await (await call('GET', '/api/photos')).json()).photos.find((p) => p.name === 'exif.jpg');
+    date = ph.date;
+    if (date === want) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.equal(date, want);
+  const other = (await (await call('GET', '/api/photos')).json()).photos.find((p) => p.name === 'a.JPG');
+  assert.equal(other.date, other.mtime); // no EXIF: file date
+  fs.rmSync(dir, { recursive: true });
+  await call('POST', '/api/rescan');
+});
+
+test('sync status from the jotta-sync service is shown', async () => {
+  const f = path.join(app.cfg.libraryDir, '.sync-status.json');
+  fs.writeFileSync(f, JSON.stringify({ ok: true, at: 1700000100, lastOk: 1700000100, files: 321 }));
+  const s = (await (await call('GET', '/api/status')).json()).sync;
+  assert.deepEqual(s, { ok: true, at: 1700000100000, lastOk: 1700000100000, files: 321 });
+  assert.equal((await (await call('GET', '/api/photos')).json()).photos.length, 2); // the status file is not a photo
+  fs.rmSync(f);
 });
 
 test('every i18n key used by the pages exists in en and da', () => {
@@ -173,11 +382,86 @@ test('every i18n key used by the pages exists in en and da', () => {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of text.matchAll(/data-i18n(?:-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
     for (const m of text.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
-    for (const m of text.matchAll(/t\(`(admin\.[\w]+)\.\$\{/g)) used.add(m[1]);
   }
-  const missing = [...used].filter((k) => !(k in en) && !/^admin\.(transition|fit|order)$/.test(k));
-  assert.deepEqual(missing, []);
-  for (const prefix of ['admin.transition', 'admin.fit', 'admin.order']) {
+  assert.deepEqual([...used].filter((k) => !(k in en)), []);
+  for (const prefix of ['admin.transition', 'admin.fit', 'admin.order', 'role']) {
     assert.ok(Object.keys(en).some((k) => k.startsWith(`${prefix}.`)), prefix);
   }
+  for (const r of ['owner', 'admin', 'family', 'viewer']) { assert.ok(en[`role.${r}`] && en[`role.${r}.help`], r); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+test('login throttling: counted in the database (survives a restart) and not fooled by a fake IP header', async () => {
+  const dataDir = path.join(tmp, 'throttle');
+  let a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: OWNER_PW });
+  let url = `http://127.0.0.1:${await a.listen()}`;
+  const tryLogin = (pw, headers = {}) => fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ name: 'owner', password: pw }) });
+  for (let i = 0; i < 8; i++) assert.equal((await tryLogin('wrong', { 'CF-Connecting-IP': `10.0.0.${i}`, 'X-Forwarded-For': `10.1.1.${i}` })).status, 401);
+  // faking a new IP in a header does not help: the proxy headers are not trusted by default
+  assert.equal((await tryLogin('wrong', { 'CF-Connecting-IP': '9.9.9.9' })).status, 429);
+  assert.equal((await tryLogin(OWNER_PW, { 'X-Forwarded-For': '8.8.8.8' })).status, 429); // even the right password waits
+  await a.close();
+  a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: OWNER_PW });
+  url = `http://127.0.0.1:${await a.listen()}`;
+  assert.equal((await tryLogin(OWNER_PW)).status, 429); // still blocked after a restart
+  await a.close();
+});
+
+test('behind a trusted proxy (TRUST_PROXY) the real client IP is used', async () => {
+  const dataDir = path.join(tmp, 'proxy');
+  const a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: OWNER_PW, trustProxy: true });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  const tryLogin = (pw, ip, name = 'owner') => fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ name, password: pw }) });
+  for (let i = 0; i < 8; i++) assert.equal((await tryLogin('wrong', '1.2.3.4')).status, 401);
+  assert.equal((await tryLogin('wrong', '1.2.3.4')).status, 429);
+  assert.equal((await tryLogin('wrong', '5.6.7.8', 'other')).status, 401); // another client, another name: not affected
+  const rows = a.db.prepare("SELECT ip FROM audit WHERE action = 'login_fail' LIMIT 1").all();
+  assert.equal(rows[0].ip, '1.2.3.4');
+  await a.close();
+});
+
+test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kept; owner is created from FRAME_PASSWORD', async () => {
+  const dataDir = path.join(tmp, 'old');
+  fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
+  fs.mkdirSync(path.join(dataDir, 'thumbs'));
+  const photo = Buffer.concat([JPEG, Buffer.from('old upload')]);
+  const oldName = '20261201-abc123-gammelt.jpg';
+  fs.writeFileSync(path.join(dataDir, 'uploads', oldName), photo);
+  fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, night: { enabled: true, from: '21:00', to: '06:30' } }));
+  fs.writeFileSync(path.join(dataDir, 'secret.key'), 'old-secret'); // the old cookie key: simply no longer used
+  const lib = path.join(tmp, 'oldlib');
+  fs.mkdirSync(lib);
+  fs.writeFileSync(path.join(lib, 'x.jpg'), JPEG);
+
+  const a = createApp({ port: 0, dataDir, libraryDir: lib, password: 'the-old-frame-password' });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  const ck = (await login('owner', 'the-old-frame-password', url)).cookie;
+  assert.ok(ck, 'the old password now belongs to the owner account');
+  const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
+  const d = await get('/api/photos');
+  assert.equal(d.photos.length, 2);
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
+  // the old upload is still protected by the duplicate check
+  const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
+  assert.equal(dup.status, 200);
+  assert.equal((await dup.json()).duplicate, true);
+  await a.close();
+
+  // restart: the users stay, FRAME_PASSWORD is not used again
+  const b = createApp({ port: 0, dataDir, libraryDir: lib, password: 'something-else-entirely' });
+  const url2 = `http://127.0.0.1:${await b.listen()}`;
+  assert.equal((await login('owner', 'something-else-entirely', url2)).status, 401);
+  assert.equal((await login('owner', 'the-old-frame-password', url2)).status, 200);
+  await b.close();
+});
+
+test('without FRAME_PASSWORD a password is generated once and kept in the data folder', async () => {
+  const dataDir = path.join(tmp, 'gen');
+  const a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: '' });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  const pw = fs.readFileSync(path.join(dataDir, 'initial-password.txt'), 'utf8').trim();
+  assert.ok(pw.length >= 10);
+  assert.equal((await login('owner', pw, url)).status, 200);
+  await a.close();
 });

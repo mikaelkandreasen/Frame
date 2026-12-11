@@ -4,9 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const U = require('./util');
-const { createAuth } = require('./auth');
+const { openDb } = require('./db');
+const { createAuth, ROLES } = require('./auth');
 const { createSettings } = require('./settings');
 const { createLibrary } = require('./library');
+const { createDates } = require('./dates');
+const { createThrottle } = require('./throttle');
 const pkg = require('../package.json');
 
 const MIME = {
@@ -27,44 +30,68 @@ const MIME = {
 };
 const UPLOAD_MAX = 30 * 1024 * 1024;
 const STATIC_DIRS = new Set(['assets', 'i18n', 'brand', 'fonts']);
+const IMG = /\.(jpe?g|png|webp|gif|avif)$/i;
+
+// Who may do what. viewer = the frame screen itself, family = may add photos, admin = manages, owner = everything.
+const ALL = ['owner', 'admin', 'family', 'viewer'];
+const MEDIA = ['owner', 'admin', 'family'];
+const ADMIN = ['owner', 'admin'];
+const LOWER = ['family', 'viewer']; // roles an admin may manage
 
 function createApp(opts = {}) {
+  const env = (k, d = '') => opts[k] ?? process.env[k] ?? d;
   const cfg = {
     port: Number(opts.port ?? process.env.PORT ?? 3000),
     dataDir: opts.dataDir || process.env.DATA_DIR || path.join(process.cwd(), 'data'),
     libraryDir: opts.libraryDir ?? process.env.LIBRARY_DIR ?? '/photos',
     password: opts.password ?? process.env.FRAME_PASSWORD ?? '',
+    ownerName: String(env('FRAME_OWNER', 'owner')),
+    trustProxy: ['1', 'true', 'yes'].includes(String(opts.trustProxy ?? process.env.TRUST_PROXY ?? '').toLowerCase()),
+    allowedOrigins: String(env('ALLOWED_ORIGINS')).split(',').map((s) => s.trim()).filter(Boolean)
+      .map((s) => { try { return new URL(s.includes('://') ? s : `https://${s}`).host; } catch { return s; } }),
     publicDir: path.join(__dirname, '..', 'public'),
   };
   const uploadsDir = path.join(cfg.dataDir, 'uploads');
+  const thumbsDir = path.join(cfg.dataDir, 'thumbs');
   fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(thumbsDir, { recursive: true });
 
-  // Password: from FRAME_PASSWORD, otherwise generated once and kept in the data volume.
-  let password = cfg.password;
-  if (!password) {
-    const f = path.join(cfg.dataDir, 'initial-password.txt');
-    try { password = fs.readFileSync(f, 'utf8').trim(); } catch { /* first start */ }
-    if (!password) {
-      password = crypto.randomBytes(9).toString('base64url');
-      fs.writeFileSync(f, `${password}\n`, { mode: 0o600 });
-      console.log(`[frame] FRAME_PASSWORD is not set. Generated password: ${password} (saved in ${f})`);
-    }
-  }
-  // Cookie signing key, kept in the data volume so logins survive restarts.
-  const keyFile = path.join(cfg.dataDir, 'secret.key');
-  let secret;
-  try { secret = fs.readFileSync(keyFile); } catch {
-    secret = crypto.randomBytes(32);
-    fs.writeFileSync(keyFile, secret, { mode: 0o600 });
-  }
-
-  const auth = createAuth({ password, secret });
+  const db = openDb(path.join(cfg.dataDir, 'frame.db'));
+  const auth = createAuth(db);
+  const throttle = createThrottle(db);
   const settings = createSettings(cfg.dataDir);
   const lib = createLibrary({ uploadsDir, libraryDir: cfg.libraryDir });
-  const loginLimit = U.limiter(10, 10 * 60 * 1000);
+  const dates = createDates(db, lib);
+
+  // ---- first start: the owner account gets the password from FRAME_PASSWORD (the old single login)
+  const ready = (async () => {
+    if (auth.userCount() > 0) {
+      if (cfg.password) console.log('[frame] Users exist, FRAME_PASSWORD is only used on the very first start. Change passwords in the app.');
+      return;
+    }
+    let password = cfg.password;
+    if (!password) {
+      const f = path.join(cfg.dataDir, 'initial-password.txt');
+      try { password = fs.readFileSync(f, 'utf8').trim(); } catch { /* none yet */ }
+      if (!password) {
+        password = crypto.randomBytes(9).toString('base64url');
+        fs.writeFileSync(f, `${password}\n`, { mode: 0o600 });
+        console.log(`[frame] FRAME_PASSWORD is not set. Owner "${cfg.ownerName}" gets the generated password ${password} (saved in ${f}). Change it after signing in.`);
+      }
+    }
+    await auth.bootstrapOwner(cfg.ownerName, password);
+    console.log(`[frame] Created owner account "${cfg.ownerName}".`);
+  })();
+
+  // ---- audit log
+  let auditCount = 0;
+  function audit(actor, action, detail, ip) {
+    db.prepare('INSERT INTO audit (at, user_name, role, ip, action, detail) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(Date.now(), actor?.name ?? null, actor?.role ?? null, ip ?? null, action, detail == null ? null : String(detail).slice(0, 300));
+    if (++auditCount % 200 === 0) db.prepare('DELETE FROM audit WHERE id <= (SELECT MAX(id) FROM audit) - 5000').run();
+  }
 
   // ---- duplicate check for uploads: SHA-256 of every uploaded file, kept in an index file
-  const IMG = /\.(jpe?g|png|webp|gif|avif)$/i;
   const hashFile = path.join(cfg.dataDir, 'upload-hashes.json');
   let fileHash = null; // file name -> sha256
   let byHash = new Map(); // sha256 -> file name
@@ -92,13 +119,40 @@ function createApp(opts = {}) {
   }
 
   // ---- thumbnails: made by the browser (no image library on the server), cached here
-  const thumbsDir = path.join(cfg.dataDir, 'thumbs');
-  fs.mkdirSync(thumbsDir, { recursive: true });
-  const thumbPath = (hit, id) => path.join(thumbsDir,
-    `${crypto.createHash('sha1').update(`${id}:${hit.st.size}:${Math.round(hit.st.mtimeMs)}`).digest('hex')}.jpg`);
+  const thumbName = (id, size, mtime) => `${crypto.createHash('sha1').update(`${id}:${size}:${mtime}`).digest('hex')}.jpg`;
+  const thumbPath = (hit, id) => path.join(thumbsDir, thumbName(id, hit.st.size, Math.round(hit.st.mtimeMs)));
   const rmQuiet = (f) => { try { fs.unlinkSync(f); } catch { /* already gone */ } };
 
+  // Removes thumbnails of photos that are gone or changed. Skipped when no photos are found at all
+  // (for example while the library volume is not mounted), so a hiccup can never empty the cache.
+  function cleanThumbs() {
+    const all = lib.all();
+    if (!all.length) return 0;
+    const keep = new Set(all.map((p) => thumbName(p.id, p.size, p.mtime)));
+    let removed = 0;
+    for (const f of fs.readdirSync(thumbsDir)) {
+      if (!keep.has(f)) { rmQuiet(path.join(thumbsDir, f)); removed++; }
+    }
+    return removed;
+  }
+
+  // ---- helpers
+  const clientIp = (req) => (cfg.trustProxy
+    ? req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress
+    : req.socket.remoteAddress);
   const secure = (req) => req.headers['x-forwarded-proto'] === 'https';
+
+  // CSRF: cookies are SameSite=Lax, and every request that changes something must come from our own site.
+  function checkOrigin(req) {
+    const site = req.headers['sec-fetch-site'];
+    if (site === 'cross-site') throw U.httpError(403, 'bad_origin');
+    const origin = req.headers.origin;
+    if (!origin || site === 'same-origin') return;
+    let host;
+    try { host = new URL(origin).host; } catch { throw U.httpError(403, 'bad_origin'); }
+    const allowed = [req.headers.host, cfg.trustProxy && req.headers['x-forwarded-host'], ...cfg.allowedOrigins].filter(Boolean);
+    if (!allowed.includes(host)) throw U.httpError(403, 'bad_origin');
+  }
 
   function headers(res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -137,17 +191,36 @@ function createApp(opts = {}) {
     stream.pipe(res);
   }
 
+  function readSyncStatus() {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(cfg.libraryDir, '.sync-status.json'), 'utf8'));
+      return { ok: !!j.ok, at: Number(j.at) * 1000 || null, lastOk: Number(j.lastOk) * 1000 || null, files: Number(j.files) || 0 };
+    } catch { return null; }
+  }
+
+  function dirSize(dir) {
+    let n = 0;
+    let bytes = 0;
+    try { for (const f of fs.readdirSync(dir)) { n++; bytes += fs.statSync(path.join(dir, f)).size; } } catch { /* empty */ }
+    return { files: n, bytes };
+  }
+
   function status() {
     const list = lib.all();
     const folders = new Map();
     let newest = 0;
+    let libBytes = 0;
+    let upBytes = 0;
     for (const p of list) {
       if (p.source === 'library') {
         const top = p.folder.split('/')[0] || '/';
         folders.set(top, (folders.get(top) || 0) + 1);
-      }
+        libBytes += p.size;
+      } else upBytes += p.size;
       if (p.mtime > newest) newest = p.mtime;
     }
+    let disk = null;
+    try { const s = fs.statfsSync(cfg.dataDir); disk = { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; } catch { /* not supported */ }
     return {
       version: pkg.version,
       total: list.length,
@@ -156,15 +229,22 @@ function createApp(opts = {}) {
       libraryMounted: lib.libraryMounted(),
       newest: newest || null,
       folders: [...folders].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 40),
+      bytes: { library: libBytes, uploads: upBytes, thumbs: dirSize(thumbsDir).bytes },
+      disk,
+      sync: readSyncStatus(),
     };
   }
+
+  const parseBody = async (req) => U.readJson(req);
+  const uploaderOf = (file) => db.prepare('SELECT user_id, user_name FROM uploads WHERE file = ?').get(file);
 
   async function handle(req, res) {
     headers(res);
     const url = new URL(req.url, 'http://frame');
     const p = url.pathname;
     const m = req.method;
-    const ip = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',')[0].trim() || req.socket.remoteAddress;
+    const ip = clientIp(req);
+    if (m !== 'GET' && m !== 'HEAD') checkOrigin(req);
 
     // ---- public
     if (m === 'GET' && p === '/healthz') return U.sendJson(res, 200, { ok: true, version: pkg.version });
@@ -174,31 +254,68 @@ function createApp(opts = {}) {
     if (m === 'GET' && st) return serveStatic(res, st[1], decodeURIComponent(st[2]));
 
     if (m === 'POST' && p === '/api/login') {
-      if (loginLimit.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
-      const body = await U.readJson(req);
-      if (!auth.checkPassword(body.password)) { loginLimit.fail(ip); throw U.httpError(401, 'wrong_password'); }
-      loginLimit.reset(ip);
-      res.setHeader('Set-Cookie', `${auth.cookieName}=${auth.makeToken()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${auth.maxAge}${secure(req) ? '; Secure' : ''}`);
-      return U.sendJson(res, 200, { ok: true });
+      const body = await parseBody(req);
+      const name = String(body.name || '').trim();
+      if (throttle.blocked(ip, name)) throw U.httpError(429, 'too_many_attempts');
+      const r = await auth.login(name, body.password, { ua: req.headers['user-agent'], ip });
+      if (!r) {
+        throttle.fail(ip, name);
+        audit({ name: name.slice(0, 40) || null }, 'login_fail', null, ip);
+        throw U.httpError(401, 'wrong_password');
+      }
+      throttle.ok(ip, name);
+      audit(r.user, 'login', null, ip);
+      res.setHeader('Set-Cookie', `${auth.cookieName}=${r.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${r.maxAge}${secure(req) ? '; Secure' : ''}`);
+      return U.sendJson(res, 200, { ok: true, user: { name: r.user.name, role: r.user.role } });
     }
     if (m === 'POST' && p === '/api/logout') {
+      const s = auth.session(req.headers.cookie);
+      auth.logout(req.headers.cookie);
+      if (s) audit(s.user, 'logout', null, ip);
       res.setHeader('Set-Cookie', `${auth.cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
       return U.sendJson(res, 200, { ok: true });
     }
 
-    // ---- everything below needs the login
-    const authed = auth.verify(req.headers.cookie);
-    const PAGES = { '/': 'frame.html', '/admin': 'admin.html', '/gallery': 'gallery.html' };
+    // ---- everything below needs a login
+    const sess = auth.session(req.headers.cookie);
+    const me = sess?.user;
+    const PAGES = { '/': ['frame.html', ALL], '/admin': ['admin.html', MEDIA], '/gallery': ['gallery.html', MEDIA] };
     if (m === 'GET' && PAGES[p]) {
-      if (!authed) { res.writeHead(302, { Location: '/login' }); return res.end(); }
-      return sendFile(res, path.join(cfg.publicDir, 'pages', PAGES[p]), { 'Cache-Control': 'no-cache' });
+      if (!me) { res.writeHead(302, { Location: '/login' }); return res.end(); }
+      if (!PAGES[p][1].includes(me.role)) { res.writeHead(302, { Location: '/' }); return res.end(); }
+      return sendFile(res, path.join(cfg.publicDir, 'pages', PAGES[p][0]), { 'Cache-Control': 'no-cache' });
     }
-    if (!authed) throw U.httpError(401, 'unauthorized');
+    if (!me) throw U.httpError(401, 'unauthorized');
+    const need = (roles) => { if (!roles.includes(me.role)) throw U.httpError(403, 'forbidden'); };
 
-    if (m === 'GET' && p.startsWith('/photo/')) return servePhoto(req, res, decodeURIComponent(p.slice(7)));
+    if (m === 'GET' && p === '/api/me') return U.sendJson(res, 200, me);
+    if (m === 'POST' && p === '/api/me/password') {
+      const b = await parseBody(req);
+      await auth.changeOwnPassword(me.id, b.current, b.next);
+      audit(me, 'password_change', null, ip);
+      return U.sendJson(res, 200, { ok: true });
+    }
+
+    // ---- photos
+    if (m === 'GET' && p.startsWith('/photo/')) { need(ALL); return servePhoto(req, res, decodeURIComponent(p.slice(7))); }
+
+    if (m === 'GET' && p === '/api/photos') {
+      need(ALL);
+      dates.enrich().catch(() => {});
+      const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
+      return U.sendJson(res, 200, {
+        version: pkg.version,
+        settings: settings.get(),
+        photos: lib.all().map((x) => ({
+          id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
+          by: x.source === 'upload' ? by.get(x.name) || null : null,
+        })),
+      });
+    }
 
     const th = p.match(/^\/(?:api\/)?thumb\/(.+)$/);
     if (th) {
+      need(MEDIA);
       const id = decodeURIComponent(th[1]);
       const hit = lib.resolve(id);
       if (!hit) throw U.httpError(404, 'not_found');
@@ -216,22 +333,19 @@ function createApp(opts = {}) {
       }
     }
 
-    if (m === 'GET' && p === '/api/photos') {
-      return U.sendJson(res, 200, {
-        version: pkg.version,
-        settings: settings.get(),
-        photos: lib.all().map(({ id, name, folder, mtime, source }) => ({ id, name, folder, mtime, source })),
-      });
-    }
-    if (m === 'GET' && p === '/api/status') return U.sendJson(res, 200, status());
-    if (m === 'POST' && p === '/api/rescan') { lib.invalidate(); return U.sendJson(res, 200, status()); }
-    if (m === 'GET' && p === '/api/settings') return U.sendJson(res, 200, settings.get());
-    if (m === 'PUT' && p === '/api/settings') return U.sendJson(res, 200, settings.set(await U.readJson(req)));
-
     if (m === 'GET' && p === '/api/uploads') {
-      return U.sendJson(res, 200, lib.all().filter((x) => x.source === 'upload').sort((a, b) => b.mtime - a.mtime).slice(0, 500));
+      need(MEDIA);
+      const own = me.role === 'family' ? me.id : null;
+      const by = new Map(db.prepare('SELECT file, user_id, user_name FROM uploads').all().map((r) => [r.file, r]));
+      const list = lib.all().filter((x) => x.source === 'upload')
+        .filter((x) => !own || by.get(x.name)?.user_id === own)
+        .map((x) => ({ ...x, by: by.get(x.name)?.user_name || null }))
+        .sort((a, b) => b.mtime - a.mtime).slice(0, 500);
+      return U.sendJson(res, 200, list);
     }
+
     if (m === 'PUT' && p === '/api/upload') {
+      need(MEDIA);
       const buf = await U.readBody(req, UPLOAD_MAX);
       const kind = U.imageKind(buf);
       if (!kind) throw U.httpError(400, 'invalid_image');
@@ -241,33 +355,47 @@ function createApp(opts = {}) {
       if (same && fs.existsSync(path.join(uploadsDir, same))) {
         return U.sendJson(res, 200, { duplicate: true, id: lib.idFor('upload', same), name: same });
       }
-      const d = new Date();
-      const stamp = d.toISOString().slice(0, 10).replace(/-/g, '');
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const file = `${stamp}-${crypto.randomBytes(3).toString('hex')}-${U.safeName(url.searchParams.get('name'))}.${kind}`;
-      fs.writeFileSync(path.join(uploadsDir, file), buf);
+      const abs = path.join(uploadsDir, file);
+      fs.writeFileSync(abs, buf);
+      // The browser sends the date the photo was taken (EXIF or the phone's file date): keep it as file date.
+      const taken = Number(url.searchParams.get('taken'));
+      if (Number.isFinite(taken) && taken > Date.UTC(1990, 0, 1) && taken < Date.now() + 86400000) {
+        try { fs.utimesSync(abs, taken / 1000, taken / 1000); } catch { /* keep upload time */ }
+      }
+      db.prepare('INSERT OR REPLACE INTO uploads (file, user_id, user_name, at) VALUES (?, ?, ?, ?)').run(file, me.id, me.name, Date.now());
       fileHash[file] = h;
       byHash.set(h, file);
       saveHashes();
       lib.invalidate();
+      audit(me, 'upload', file, ip);
       return U.sendJson(res, 201, { id: lib.idFor('upload', file), name: file });
     }
+
     const del = p.match(/^\/api\/photos\/(.+)$/);
     if (m === 'DELETE' && del) {
-      const hit = lib.resolve(decodeURIComponent(del[1]));
+      need(MEDIA);
+      const id = decodeURIComponent(del[1]);
+      const hit = lib.resolve(id);
       if (!hit) throw U.httpError(404, 'not_found');
       // Photos in the library folder belong to Jottacloud; the frame never deletes them.
       if (hit.source !== 'upload') throw U.httpError(403, 'library_read_only');
-      ensureHashes();
       const file = path.basename(hit.abs);
-      rmQuiet(thumbPath(hit, decodeURIComponent(del[1])));
+      if (me.role === 'family' && uploaderOf(file)?.user_id !== me.id) throw U.httpError(403, 'forbidden');
+      ensureHashes();
+      rmQuiet(thumbPath(hit, id));
       fs.unlinkSync(hit.abs);
       if (byHash.get(fileHash[file]) === file) byHash.delete(fileHash[file]);
       delete fileHash[file];
       saveHashes();
+      db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
       lib.invalidate();
+      audit(me, 'delete_photo', file, ip);
       return U.sendJson(res, 200, { ok: true });
     }
     if (m === 'DELETE' && p === '/api/uploads') {
+      need(ADMIN);
       // Removes every photo added from phones (never touches the Jottacloud folder).
       ensureHashes();
       let deleted = 0;
@@ -282,8 +410,72 @@ function createApp(opts = {}) {
       fileHash = {};
       byHash = new Map();
       saveHashes();
+      db.prepare('DELETE FROM uploads').run();
       lib.invalidate();
+      audit(me, 'delete_all_uploads', `${deleted} photos`, ip);
       return U.sendJson(res, 200, { deleted });
+    }
+
+    // ---- management
+    if (m === 'GET' && p === '/api/status') { need(ADMIN); return U.sendJson(res, 200, status()); }
+    if (m === 'POST' && p === '/api/rescan') {
+      need(ADMIN);
+      lib.invalidate();
+      const removed = cleanThumbs();
+      audit(me, 'rescan', `${removed} old thumbnails removed`, ip);
+      return U.sendJson(res, 200, status());
+    }
+    if (m === 'GET' && p === '/api/settings') { need(ADMIN); return U.sendJson(res, 200, settings.get()); }
+    if (m === 'PUT' && p === '/api/settings') {
+      need(ADMIN);
+      const s = settings.set(await parseBody(req));
+      audit(me, 'settings', JSON.stringify(s), ip);
+      return U.sendJson(res, 200, s);
+    }
+
+    // ---- users, sessions, audit
+    if (m === 'GET' && p === '/api/users') { need(ADMIN); return U.sendJson(res, 200, auth.listUsers()); }
+    if (m === 'POST' && p === '/api/users') {
+      need(ADMIN);
+      const b = await parseBody(req);
+      if (me.role !== 'owner' && !LOWER.includes(b.role)) throw U.httpError(403, 'forbidden');
+      const u = await auth.createUser({ name: b.name, role: b.role, password: b.password, by: me.name });
+      audit(me, 'user_create', `${u.name} (${u.role})`, ip);
+      return U.sendJson(res, 201, u);
+    }
+    const um = p.match(/^\/api\/users\/([\w]+)$/);
+    if (m === 'PATCH' && um) {
+      need(ADMIN);
+      const target = auth.getUser(um[1]);
+      if (!target) throw U.httpError(404, 'not_found');
+      const b = await parseBody(req);
+      if (me.role !== 'owner' && (!LOWER.includes(target.role) || (b.role !== undefined && !LOWER.includes(b.role)))) throw U.httpError(403, 'forbidden');
+      if (target.id === me.id && (b.role !== undefined || b.active !== undefined)) throw U.httpError(409, 'own_account');
+      const u = await auth.updateUser(target.id, { role: b.role, active: b.active, password: b.password });
+      audit(me, 'user_update', `${u.name}: ${[b.role !== undefined && `role ${u.role}`, b.active !== undefined && (u.active ? 'enabled' : 'disabled'), b.password !== undefined && 'new password'].filter(Boolean).join(', ')}`, ip);
+      return U.sendJson(res, 200, u);
+    }
+
+    if (m === 'GET' && p === '/api/sessions') {
+      const list = auth.listSessions(ADMIN.includes(me.role) ? null : me.id);
+      return U.sendJson(res, 200, list.map((s) => ({ ...s, current: s.id === sess.sid })));
+    }
+    const sm = p.match(/^\/api\/sessions\/([\w]+)$/);
+    if (m === 'DELETE' && sm) {
+      const owner = auth.sessionOwner(sm[1]);
+      if (!owner) throw U.httpError(404, 'not_found');
+      const targetUser = auth.getUser(owner);
+      const allowed = owner === me.id || me.role === 'owner' || (me.role === 'admin' && targetUser.role !== 'owner');
+      if (!allowed) throw U.httpError(403, 'forbidden');
+      auth.revoke(sm[1]);
+      audit(me, 'session_revoke', targetUser.name, ip);
+      return U.sendJson(res, 200, { ok: true });
+    }
+
+    if (m === 'GET' && p === '/api/audit') {
+      need(ADMIN);
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 100));
+      return U.sendJson(res, 200, db.prepare('SELECT id, at, user_name AS user, role, ip, action, detail FROM audit ORDER BY id DESC LIMIT ?').all(limit));
     }
 
     throw U.httpError(404, 'not_found');
@@ -298,11 +490,18 @@ function createApp(opts = {}) {
     });
   });
 
+  const timers = [];
   return {
     server,
     cfg,
-    listen: () => new Promise((r) => server.listen(cfg.port, '0.0.0.0', () => r(server.address().port))),
-    close: () => new Promise((r) => server.close(r)),
+    db,
+    listen: async () => {
+      await ready;
+      timers.push(setInterval(() => { try { cleanThumbs(); } catch { /* try again tomorrow */ } }, 24 * 3600 * 1000));
+      timers.forEach((t) => t.unref());
+      return new Promise((r) => server.listen(cfg.port, env('FRAME_LISTEN', '0.0.0.0'), () => r(server.address().port)));
+    },
+    close: () => new Promise((r) => { timers.forEach(clearInterval); server.close(() => { db.close(); r(); }); }),
   };
 }
 
@@ -312,4 +511,4 @@ if (require.main === module) {
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.close().then(() => process.exit(0)));
 }
 
-module.exports = { createApp };
+module.exports = { createApp, ROLES };

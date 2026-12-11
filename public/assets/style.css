@@ -129,3 +129,10 @@ main.wide { max-width: 1280px; }
 .lb-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; color: var(--stone); font-size: .9rem; }
 .lb-bar button { background: rgba(11,31,58,.75); color: var(--stone); border-color: var(--navy-line); }
 .lb-bar button.danger { color: #ff9c94; }
+
+.who { font-size: .85rem; color: var(--gold); }
+td.actions { white-space: nowrap; text-align: right; }
+.card h3 { font-size: 1.05rem; margin: 1rem 0 .4rem; }
+.card form.row input, .card form.row select { width: auto; flex: 1 1 10rem; }
+.card ul { margin: .3rem 0 .8rem 1.1rem; padding: 0; }
+.card table select { width: auto; padding: .3rem .5rem; }

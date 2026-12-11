@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- Accounts with roles (`owner`, `admin`, `family`, `viewer`) instead of one shared password. The first owner is created
+  from `FRAME_PASSWORD` on first start. User management, password change and reset, disable/enable accounts.
+- Devices: list of signed-in sessions with sign-out; sessions are stored server-side (revocable), tokens only as hash.
+- Activity log (logins, failed logins, uploads, deletes, settings, user changes).
+- Login throttling stored in the database (survives restarts), per address and per name.
+- CSRF protection: `Origin` / `Sec-Fetch-Site` checked on every change.
+- `TRUST_PROXY`, `ALLOWED_ORIGINS`, `FRAME_BIND` options for Cloudflare Tunnel / reverse proxy.
+- Date taken (EXIF) is used for ordering and captions, and kept when photos are uploaded from phones.
+- Setting "On this day": photos from today's date in earlier years are shown first.
+- Management dashboard: sync status from the Jottacloud service, disk space, sizes, photos per folder.
+- Orphaned thumbnails are cleaned up daily and on "Rescan".
+- Backup and restore scripts (`scripts/`), untested against a live host.
+- SQLite database (`frame.db`) with numbered migrations, a backup copy is made before a migration.
+
+### Changed
+- Uploads from phones always go through the browser's re-encoding, which removes GPS and other metadata.
+- Passwords are hashed with scrypt. `FRAME_PASSWORD` is optional after the first start.
+- Upgrading from 0.2.x: everyone signs in again once (user name `owner` + the old password); photos, uploads, settings
+  and the duplicate index are kept. Create a `viewer` account for each frame.
+
 ## [0.2.1] - 2026-12-10
 
 ### Changed

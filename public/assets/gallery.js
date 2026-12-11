@@ -2,6 +2,8 @@
   await FR.init();
   const { t, h, api } = FR;
   FR.header('gallery');
+  const me = await FR.me();
+  const isAdmin = me.role === 'owner' || me.role === 'admin';
   const $ = (id) => document.getElementById(id);
   const PAGE = 120;
 
@@ -15,9 +17,9 @@
 
   async function load() {
     const d = await api('/api/photos');
-    all = d.photos.sort((a, b) => b.mtime - a.mtime);
+    all = d.photos.sort((a, b) => b.date - a.date);
     const n = (src) => all.filter((p) => p.source === src).length;
-    $('delall').hidden = n('upload') === 0;
+    $('delall').hidden = !isAdmin || n('upload') === 0;
     const tabs = [['all', 'gallery.all', all.length], ['upload', 'gallery.upload', n('upload')], ['library', 'gallery.library', n('library')]];
     $('tabs').replaceChildren(...tabs.map(([key, label, count]) =>
       h('button', { type: 'button', class: key === filter ? 'primary' : '', onclick: () => { filter = key; load(); } }, `${t(label)} (${count})`)));
@@ -49,9 +51,9 @@
     const p = view[cur];
     $('lb').hidden = false;
     $('lbimg').src = photoUrl(p);
-    const date = new Date(p.mtime).toLocaleDateString(FR.lang, { day: 'numeric', month: 'long', year: 'numeric' });
-    $('lbinfo').textContent = `${cur + 1} / ${view.length} · ${p.folder ? `${p.folder} / ` : ''}${p.name} · ${date}`;
-    $('lbdel').hidden = p.source !== 'upload';
+    const date = new Date(p.date).toLocaleDateString(FR.lang, { day: 'numeric', month: 'long', year: 'numeric' });
+    $('lbinfo').textContent = `${cur + 1} / ${view.length} · ${p.folder ? `${p.folder} / ` : ''}${p.name} · ${date}${p.by ? ` · ${t('gallery.by', { name: p.by })}` : ''}`;
+    $('lbdel').hidden = !(p.source === 'upload' && (isAdmin || p.by === me.name));
     $('lbdel').title = '';
     document.body.style.overflow = 'hidden';
   }
@@ -63,7 +65,7 @@
   $('lbdel').addEventListener('click', async () => {
     const p = view[cur];
     if (!p || !confirm(t('admin.delete_confirm'))) return;
-    await api(`/api/photos/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+    try { await api(`/api/photos/${encodeURIComponent(p.id)}`, { method: 'DELETE' }); } catch (e) { alert(FR.err(e)); return; }
     close();
     load();
   });
