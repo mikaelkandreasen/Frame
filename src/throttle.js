@@ -25,6 +25,9 @@ function createThrottle(db) {
       for (const key of Object.values(k)) insert.run(key, now);
       if (++inserts % 100 === 0) db.prepare('DELETE FROM login_fail WHERE at < ?').run(now - 3600000);
     },
+    // generic counter for other public endpoints (guest links): max `max` events per key in 10 minutes
+    over(key, max) { return count.get(key, Date.now() - WINDOW_MS).n >= max; },
+    hit(key) { insert.run(key, Date.now()); },
     ok(ip, name) { db.prepare('DELETE FROM login_fail WHERE k = ?').run(keys(ip, name).pair); },
   };
 }

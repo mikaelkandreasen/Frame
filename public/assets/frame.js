@@ -35,6 +35,9 @@
 
   function makeOrder() {
     let list = photos.slice();
+    const favs = list.filter((p) => p.fav);
+    if (settings.favorites === 'only' && favs.length) list = favs;
+    else if (settings.favorites === 'more' && favs.length && settings.order === 'shuffle') list.push(...favs, ...favs);
     if (settings.order === 'newest') list.sort((a, b) => b.date - a.date);
     else if (settings.order === 'name') list.sort((a, b) => `${a.folder}/${a.name}`.localeCompare(`${b.folder}/${b.name}`, undefined, { numeric: true }));
     else shuffle(list);
@@ -146,11 +149,11 @@
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
     const prevOrder = settings?.order;
-    const prevOtd = settings?.onThisDay;
+    const prevOtd = `${settings?.onThisDay}${settings?.favorites}`;
     settings = d.settings;
     applySettings();
-    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}`;
-    if (sig !== listSig || prevOrder !== settings.order || prevOtd !== settings.onThisDay) {
+    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}`;
+    if (sig !== listSig || prevOrder !== settings.order || prevOtd !== `${settings.onThisDay}${settings.favorites}`) {
       photos = d.photos;
       listSig = sig;
       buildOrder(shown?.id);

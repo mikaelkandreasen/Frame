@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
 const { exifDate } = require('../public/assets/exif.js');
+const qr = require('../public/assets/qr.js');
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
 const OWNER_PW = 'owner-password-1';
@@ -378,7 +379,7 @@ test('every i18n key used by the pages exists in en and da', () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(da).sort());
   const used = new Set();
   const dir = path.join(__dirname, '..', 'public');
-  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'pages/gallery.html', 'assets/gallery.js', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
+  for (const f of ['pages/login.html', 'pages/frame.html', 'pages/admin.html', 'pages/gallery.html', 'pages/guest.html', 'assets/guest.js', 'assets/gallery.js', 'assets/admin.js', 'assets/frame.js', 'assets/login.js', 'assets/common.js']) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of text.matchAll(/data-i18n(?:-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
     for (const m of text.matchAll(/\bt\('([\w.]+)'/g)) used.add(m[1]);
@@ -440,7 +441,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
@@ -464,4 +465,118 @@ test('without FRAME_PASSWORD a password is generated once and kept in the data f
   assert.ok(pw.length >= 10);
   assert.equal((await login('owner', pw, url)).status, 200);
   await a.close();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+test('QR codes: right size per version, finder patterns, too long text is refused', () => {
+  const m = qr.matrix('https://frame.saem.dk/g/abc');
+  assert.equal(m.length, 25); // version 2
+  for (const [x, y] of [[0, 0], [m.length - 7, 0], [0, m.length - 7]]) {
+    assert.ok(m[y][x] && m[y][x + 6] && m[y + 6][x] && m[y + 6][x + 6] && !m[y + 1][x + 1] && m[y + 3][x + 3]);
+  }
+  assert.equal(qr.matrix('x'.repeat(230)).length, 53); // largest supported: version 9
+  assert.throws(() => qr.matrix('x'.repeat(231)));
+  assert.match(qr.svg('hello'), /^<svg[^>]+viewBox="0 0 29 29"/);
+});
+
+test('guest links: invalid link, upload waits in the inbox, approve/reject, limits, expiry, revoke', async () => {
+  // a made-up link tells nothing and is counted
+  assert.equal((await call('GET', `/api/guest/${'a'.repeat(32)}`, null, { cookie: '' })).status, 404);
+  assert.equal((await call('GET', `/g/${'a'.repeat(32)}`, null, { cookie: '' })).status, 200); // the page itself is public, the data is not
+  const fam = await makeUser('Gæstefar', 'family');
+  assert.equal((await call('POST', '/api/invites', { label: 'X' }, { cookie: fam.cookie })).status, 403);
+  assert.equal((await call('POST', '/api/invites', { label: '  ' })).status, 400);
+
+  const inv = await (await call('POST', '/api/invites', { label: 'Børnefødselsdag', days: 2, maxFiles: 3 })).json();
+  assert.match(inv.token, /^[\w-]{32}$/);
+  const row = app.db.prepare('SELECT * FROM invites WHERE id = ?').get(inv.id);
+  assert.notEqual(row.token_hash, inv.token); // only a hash is stored
+  assert.ok(!JSON.stringify(await (await call('GET', '/api/invites')).json()).includes(inv.token));
+
+  const g = (suffix, method = 'GET', body) => call(method, `/api/guest/${inv.token}${suffix}`, body, { cookie: '' });
+  const info = await (await g('')).json();
+  assert.deepEqual([info.label, info.remaining], ['Børnefødselsdag', 3]);
+  assert.equal((await g('/upload?guest=Mormor', 'PUT', Buffer.from('not an image at all, sorry'))).status, 400);
+
+  const a = Buffer.concat([JPEG, Buffer.from('guest-a')]);
+  assert.equal((await g('/upload?guest=Mormor&taken=1600000000000', 'PUT', a)).status, 201);
+  assert.equal((await (await g('/upload', 'PUT', a)).json()).duplicate, true); // same photo twice
+  assert.equal((await g('/upload', 'PUT', Buffer.concat([JPEG, Buffer.from('guest-b')]))).status, 201);
+
+  // nothing is visible on the frame yet
+  assert.equal((await (await call('GET', '/api/photos')).json()).photos.filter((p) => p.source === 'upload').length, 0);
+  const inbox = await (await call('GET', '/api/pending')).json();
+  assert.equal(inbox.length, 2);
+  assert.equal(inbox[0].guest, 'Mormor');
+  assert.equal((await call('GET', '/api/pending', null, { cookie: fam.cookie })).status, 403);
+  assert.equal((await call('GET', `/pending/${inbox[0].id}`, null, { cookie: '' })).status, 401);
+  const prev = await call('GET', `/pending/${inbox[0].id}`);
+  assert.ok(Buffer.from(await prev.arrayBuffer()).equals(a));
+  assert.equal((await call('GET', '/api/status')).status, 200);
+  assert.equal((await (await call('GET', '/api/status')).json()).pending, 2);
+
+  // approve one, reject one
+  assert.equal((await call('POST', `/api/pending/${inbox[0].id}/approve`)).status, 200);
+  assert.equal((await call('DELETE', `/api/pending/${inbox[1].id}`)).status, 200);
+  const ups = (await (await call('GET', '/api/photos')).json()).photos.filter((p) => p.source === 'upload');
+  assert.equal(ups.length, 1);
+  assert.equal(ups[0].by, 'Mormor · Børnefødselsdag');
+  assert.equal(ups[0].date, 1600000000000); // date taken kept
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'data', 'pending')), []);
+  // the approved photo is now covered by the duplicate check
+  assert.equal((await (await call('PUT', '/api/upload?name=x.jpg', a)).json()).duplicate, true);
+  assert.equal((await (await g('/upload', 'PUT', a)).json()).duplicate, true);
+
+  // the limit counts photos sent: 2 of 3 used, one more allowed
+  assert.equal((await g('/upload', 'PUT', Buffer.concat([JPEG, Buffer.from('guest-c')]))).status, 201);
+  assert.equal((await g('/upload', 'PUT', Buffer.concat([JPEG, Buffer.from('guest-d')]))).status, 403);
+  assert.equal((await (await call('POST', '/api/pending/approve-all')).json()).approved, 1);
+
+  // revoked or expired links stop working
+  assert.equal((await call('DELETE', `/api/invites/${inv.id}`)).status, 200);
+  assert.equal((await g('')).status, 404);
+  const inv2 = await (await call('POST', '/api/invites', { label: 'Kort', days: 1 })).json();
+  app.db.prepare('UPDATE invites SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, inv2.id);
+  assert.equal((await call('GET', `/api/guest/${inv2.token}`, null, { cookie: '' })).status, 404);
+  const actions = new Set((await (await call('GET', '/api/audit?limit=500')).json()).map((r) => r.action));
+  for (const a2 of ['invite_create', 'invite_revoke', 'guest_upload', 'pending_approve', 'pending_reject']) assert.ok(actions.has(a2), a2);
+  await call('DELETE', '/api/uploads');
+});
+
+test('guest links: bad guesses are throttled, the inbox has a cap', async () => {
+  const dataDir = path.join(tmp, 'guestlimits');
+  const a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: OWNER_PW });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  for (let i = 0; i < 20; i++) assert.equal((await fetch(`${url}/api/guest/${String(i).padStart(32, 'z')}`)).status, 404);
+  assert.equal((await fetch(`${url}/api/guest/${'q'.repeat(32)}`)).status, 429);
+  await a.close();
+});
+
+test('upgrade to v0.4 keeps everything: the database is copied before migration 2', async () => {
+  const dataDir = path.join(tmp, 'v03');
+  const a = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: OWNER_PW });
+  await a.listen();
+  a.db.exec('DROP TABLE invites; DROP TABLE pending; DELETE FROM schema_migrations WHERE version = 2'); // as a v0.3.0 database looks
+  await a.close();
+  const b = createApp({ port: 0, dataDir, libraryDir: path.join(tmp, 'none'), password: '' });
+  const url = `http://127.0.0.1:${await b.listen()}`;
+  assert.ok(fs.existsSync(path.join(dataDir, 'frame.db.before-v2')));
+  assert.equal((await login('owner', OWNER_PW, url)).status, 200);
+  assert.equal(b.db.prepare('SELECT COUNT(*) AS n FROM invites').get().n, 0);
+  await b.close();
+});
+
+test('favourites: marked by family/admin, shown in the photo list, setting validated, removed with the photo', async () => {
+  const viewer = await makeUser('Favvis', 'viewer');
+  const photo = await (await call('PUT', '/api/upload?name=fav.jpg', Buffer.concat([JPEG, Buffer.from('fav')]))).json();
+  assert.equal((await call('PUT', '/api/favorite', { id: photo.id, on: true }, { cookie: viewer.cookie })).status, 403);
+  assert.equal((await call('PUT', '/api/favorite', { id: 'upload~bm9wZQ', on: true })).status, 404);
+  assert.equal((await call('PUT', '/api/favorite', { id: photo.id, on: true })).status, 200);
+  const find = async () => (await (await call('GET', '/api/photos')).json()).photos.find((p) => p.id === photo.id);
+  assert.equal((await find()).fav, true);
+  assert.equal((await (await call('PUT', '/api/settings', { favorites: 'only' })).json()).favorites, 'only');
+  assert.equal((await (await call('PUT', '/api/settings', { favorites: 'bogus' })).json()).favorites, 'off'); // invalid value falls back to the default
+  await call('PUT', '/api/settings', { favorites: 'off' });
+  await call('DELETE', `/api/photos/${encodeURIComponent(photo.id)}`);
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM favorites').get().n, 0);
 });

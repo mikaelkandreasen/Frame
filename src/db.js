@@ -41,6 +41,38 @@ const MIGRATIONS = [
       CREATE TABLE uploads (file TEXT PRIMARY KEY, user_id TEXT, user_name TEXT, at INTEGER);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      CREATE TABLE invites (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL,
+        created_by TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        max_files INTEGER NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0,
+        revoked INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE pending (
+        id TEXT PRIMARY KEY,
+        file TEXT NOT NULL,
+        invite_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        guest TEXT,
+        hash TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        taken INTEGER,
+        at INTEGER NOT NULL,
+        ip TEXT
+      );
+    `,
+  },
+  {
+    version: 3,
+    sql: `CREATE TABLE favorites (id TEXT PRIMARY KEY, by TEXT, at INTEGER NOT NULL);`,
+  },
 ];
 
 function openDb(file) {

@@ -46,7 +46,7 @@
     const init = { method: opts.method || 'GET', headers: { ...(opts.headers || {}) }, body: opts.body };
     if (opts.json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
     const res = await fetch(path, init);
-    if (res.status === 401 && !path.startsWith('/api/login')) { location.href = '/login'; throw new Error('unauthorized'); }
+    if (res.status === 401 && !path.startsWith('/api/login') && !path.startsWith('/api/guest')) { location.href = '/login'; throw new Error('unauthorized'); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || 'error'), { code: data.error || 'server_error', status: res.status });
     return data;
@@ -126,5 +126,28 @@
     brandFallback(bar);
   }
 
-  window.FR = { t, h, api, init, header, thumb, me, err, applyI18n, brandFallback, get lang() { return lang; } };
+  // Shrinks a photo in the browser (max 2560 px) and re-encodes it as JPEG: removes GPS and other metadata and applies
+  // the rotation. The date taken (EXIF, else the file's date) is returned separately. Needs /assets/exif.js.
+  async function prepare(file, maxSide = 2560) {
+    let taken = file.lastModified;
+    if (/jpe?g/i.test(file.type) || /\.jpe?g$/i.test(file.name)) {
+      try { taken = (window.FRexif && FRexif.exifDate(new Uint8Array(await file.slice(0, 131072).arrayBuffer()))) || taken; } catch { /* keep file date */ }
+    }
+    if (file.type === 'image/gif' || file.type === 'image/avif') return { blob: file, name: file.name, taken };
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
+      return blob ? { blob, name: file.name.replace(/\.[^.]*$/, '') + '.jpg', taken } : { blob: file, name: file.name, taken };
+    } catch {
+      return { blob: file, name: file.name, taken }; // the browser cannot decode it (e.g. HEIC): the server will say no
+    }
+  }
+
+  window.FR = { t, h, api, init, header, thumb, me, err, prepare, applyI18n, brandFallback, get lang() { return lang; } };
 })();

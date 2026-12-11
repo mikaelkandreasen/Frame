@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>SAEM Frame</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="login">
+  <main class="login-wrap">
+    <img class="logo" src="/brand/SAEM_logo_reverse.svg" alt="SAEM" data-brand>
+    <span class="product" data-i18n="guest.title">Send photos</span>
+    <form id="form" hidden>
+      <p id="intro"></p>
+      <label for="guest" data-i18n="guest.name">Your name (optional)</label>
+      <input id="guest" type="text" maxlength="40" autocomplete="name">
+      <input id="files" type="file" accept="image/*" multiple hidden>
+      <button class="primary" type="button" id="pick" data-i18n="guest.choose">Choose photos</button>
+      <div class="bar" id="bar" hidden><div></div></div>
+      <p id="msg" role="status"></p>
+    </form>
+    <p class="error" id="err" role="alert"></p>
+  </main>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/exif.js"></script>
+  <script src="/assets/guest.js"></script>
+</body>
+</html>

@@ -136,3 +136,10 @@ td.actions { white-space: nowrap; text-align: right; }
 .card form.row input, .card form.row select { width: auto; flex: 1 1 10rem; }
 .card ul { margin: .3rem 0 .8rem 1.1rem; padding: 0; }
 .card table select { width: auto; padding: .3rem .5rem; }
+.qrbox { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: .8rem 0; padding: .8rem; background: var(--sand); border-radius: var(--radius); }
+.qrbox img { background: #fff; border-radius: 4px; }
+.qrbox input { width: min(28rem, 80vw); }
+.thumbs figcaption { font-size: .8rem; margin: .2rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumbs figure .row button { position: static; }
+.gallery figure { position: relative; }
+.gallery .star { position: absolute; top: 4px; right: 6px; color: var(--gold); text-shadow: 0 0 3px #000; font-size: 1.1rem; pointer-events: none; }

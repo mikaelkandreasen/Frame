@@ -9,6 +9,7 @@ const DEFAULTS = {
   order: 'shuffle', // shuffle | newest | name
   showClock: false,
   showCaption: false,
+  favorites: 'off', // off | more (favourites are shown three times as often) | only
   onThisDay: false, // show photos from today's date in earlier years first
   night: { enabled: false, from: '22:00', to: '07:00' },
 };
@@ -27,6 +28,7 @@ function normalize(input = {}, base = DEFAULTS) {
     order: pick(input.order ?? base.order, ['shuffle', 'newest', 'name'], DEFAULTS.order),
     showClock: typeof input.showClock === 'boolean' ? input.showClock : base.showClock,
     showCaption: typeof input.showCaption === 'boolean' ? input.showCaption : base.showCaption,
+    favorites: pick(input.favorites ?? base.favorites, ['off', 'more', 'only'], DEFAULTS.favorites),
     onThisDay: typeof input.onThisDay === 'boolean' ? input.onThisDay : base.onThisDay,
     night: {
       enabled: typeof n.enabled === 'boolean' ? n.enabled : b.enabled,

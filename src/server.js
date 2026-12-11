@@ -30,6 +30,8 @@ const MIME = {
 };
 const UPLOAD_MAX = 30 * 1024 * 1024;
 const STATIC_DIRS = new Set(['assets', 'i18n', 'brand', 'fonts']);
+const PENDING_MAX_FILES = 300; // guest photos waiting for approval, at most
+const PENDING_MAX_BYTES = 1.5 * 1024 * 1024 * 1024;
 const IMG = /\.(jpe?g|png|webp|gif|avif)$/i;
 
 // Who may do what. viewer = the frame screen itself, family = may add photos, admin = manages, owner = everything.
@@ -55,6 +57,8 @@ function createApp(opts = {}) {
   const thumbsDir = path.join(cfg.dataDir, 'thumbs');
   fs.mkdirSync(uploadsDir, { recursive: true });
   fs.mkdirSync(thumbsDir, { recursive: true });
+  const pendingDir = path.join(cfg.dataDir, 'pending');
+  fs.mkdirSync(pendingDir, { recursive: true });
 
   const db = openDb(path.join(cfg.dataDir, 'frame.db'));
   const auth = createAuth(db);
@@ -232,6 +236,7 @@ function createApp(opts = {}) {
       bytes: { library: libBytes, uploads: upBytes, thumbs: dirSize(thumbsDir).bytes },
       disk,
       sync: readSyncStatus(),
+      pending: db.prepare('SELECT COUNT(*) AS n FROM pending').get().n,
     };
   }
 
@@ -252,6 +257,43 @@ function createApp(opts = {}) {
     if (m === 'GET' && p === '/favicon.ico') { res.writeHead(302, { Location: '/brand/SAEM_ikon_navy.svg' }); return res.end(); }
     const st = p.match(/^\/(assets|i18n|brand|fonts)\/([^/]+)$/);
     if (m === 'GET' && st) return serveStatic(res, st[1], decodeURIComponent(st[2]));
+
+    // ---- guest upload links (no login): a secret link lets someone send photos, which wait for approval
+    if (m === 'GET' && /^\/g\/[\w-]{20,64}$/.test(p)) return sendFile(res, path.join(cfg.publicDir, 'pages', 'guest.html'), { 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer' });
+    const gm = p.match(/^\/api\/guest\/([\w-]{20,64})(\/upload)?$/);
+    if (gm) {
+      if (throttle.over(`gtok:${ip}`, 20)) throw U.httpError(429, 'too_many_attempts');
+      const inv = db.prepare('SELECT * FROM invites WHERE token_hash = ?').get(sha(gm[1]));
+      if (!inv || inv.revoked || inv.expires_at < Date.now()) { throttle.hit(`gtok:${ip}`); throw U.httpError(404, 'invalid_link'); }
+      const left = inv.max_files - inv.used;
+      if (m === 'GET' && !gm[2]) return U.sendJson(res, 200, { label: inv.label, remaining: Math.max(0, left), expiresAt: inv.expires_at });
+      if (m === 'PUT' && gm[2]) {
+        if (left <= 0) throw U.httpError(403, 'invite_full');
+        if (throttle.over(`gup:${ip}`, 150)) throw U.httpError(429, 'too_many_attempts');
+        throttle.hit(`gup:${ip}`);
+        const inbox = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM pending').get();
+        if (inbox.n >= PENDING_MAX_FILES || inbox.bytes >= PENDING_MAX_BYTES) throw U.httpError(507, 'inbox_full');
+        const buf = await U.readBody(req, UPLOAD_MAX);
+        const kind = U.imageKind(buf);
+        if (!kind) throw U.httpError(400, 'invalid_image');
+        ensureHashes();
+        const h = sha(buf);
+        if ((byHash.has(h) && fs.existsSync(path.join(uploadsDir, byHash.get(h)))) || db.prepare('SELECT 1 FROM pending WHERE hash = ?').get(h)) {
+          return U.sendJson(res, 200, { duplicate: true });
+        }
+        const id = crypto.randomBytes(8).toString('hex');
+        const file = `${id}.${kind}`;
+        fs.writeFileSync(path.join(pendingDir, file), buf);
+        const taken = Number(url.searchParams.get('taken'));
+        const guest = String(url.searchParams.get('guest') || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || null;
+        db.prepare('INSERT INTO pending (id, file, invite_id, label, guest, hash, size, taken, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, file, inv.id, inv.label, guest, h, buf.length, Number.isFinite(taken) && taken > 0 ? taken : null, Date.now(), ip);
+        db.prepare('UPDATE invites SET used = used + 1 WHERE id = ?').run(inv.id);
+        audit({ name: `guest: ${inv.label}`, role: 'guest' }, 'guest_upload', guest, ip);
+        return U.sendJson(res, 201, { ok: true, remaining: left - 1 });
+      }
+      throw U.httpError(404, 'not_found');
+    }
 
     if (m === 'POST' && p === '/api/login') {
       const body = await parseBody(req);
@@ -303,12 +345,14 @@ function createApp(opts = {}) {
       need(ALL);
       dates.enrich().catch(() => {});
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
+      const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       return U.sendJson(res, 200, {
         version: pkg.version,
         settings: settings.get(),
         photos: lib.all().map((x) => ({
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
+          fav: favs.has(x.id),
         })),
       });
     }
@@ -373,6 +417,17 @@ function createApp(opts = {}) {
       return U.sendJson(res, 201, { id: lib.idFor('upload', file), name: file });
     }
 
+    if (m === 'PUT' && p === '/api/favorite') {
+      need(MEDIA);
+      const b = await parseBody(req);
+      const id = String(b.id || '');
+      if (!lib.resolve(id)) throw U.httpError(404, 'not_found');
+      if (b.on) db.prepare('INSERT OR REPLACE INTO favorites (id, by, at) VALUES (?, ?, ?)').run(id, me.name, Date.now());
+      else db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
+      audit(me, b.on ? 'favorite_on' : 'favorite_off', id.slice(0, 80), ip);
+      return U.sendJson(res, 200, { ok: true, fav: !!b.on });
+    }
+
     const del = p.match(/^\/api\/photos\/(.+)$/);
     if (m === 'DELETE' && del) {
       need(MEDIA);
@@ -390,6 +445,7 @@ function createApp(opts = {}) {
       delete fileHash[file];
       saveHashes();
       db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
+      db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
       lib.invalidate();
       audit(me, 'delete_photo', file, ip);
       return U.sendJson(res, 200, { ok: true });
@@ -411,9 +467,90 @@ function createApp(opts = {}) {
       byHash = new Map();
       saveHashes();
       db.prepare('DELETE FROM uploads').run();
+      db.prepare("DELETE FROM favorites WHERE id LIKE 'upload~%'").run();
       lib.invalidate();
       audit(me, 'delete_all_uploads', `${deleted} photos`, ip);
       return U.sendJson(res, 200, { deleted });
+    }
+
+
+    // ---- guest links and the approval inbox (admin)
+    if (m === 'GET' && p === '/api/invites') {
+      need(ADMIN);
+      const now = Date.now();
+      return U.sendJson(res, 200, db.prepare('SELECT id, label, created_by AS createdBy, created_at AS createdAt, expires_at AS expiresAt, max_files AS maxFiles, used, revoked FROM invites ORDER BY created_at DESC LIMIT 100')
+        .all().map((r) => ({ ...r, revoked: !!r.revoked, active: !r.revoked && r.expiresAt > now && r.used < r.maxFiles })));
+    }
+    if (m === 'POST' && p === '/api/invites') {
+      need(ADMIN);
+      const b = await parseBody(req);
+      const label = String(b.label || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60);
+      if (!label) throw U.httpError(400, 'invalid_label');
+      const days = Math.min(30, Math.max(1, Math.round(Number(b.days) || 7)));
+      const maxFiles = Math.min(200, Math.max(1, Math.round(Number(b.maxFiles) || 50)));
+      const token = crypto.randomBytes(24).toString('base64url');
+      const id = crypto.randomBytes(6).toString('hex');
+      db.prepare('INSERT INTO invites (id, token_hash, label, created_by, created_at, expires_at, max_files) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(id, sha(token), label, me.name, Date.now(), Date.now() + days * 86400000, maxFiles);
+      audit(me, 'invite_create', `${label}, ${days} days, ${maxFiles} photos`, ip);
+      return U.sendJson(res, 201, { id, token, path: `/g/${token}` }); // the token is shown only now, the server keeps just its hash
+    }
+    const im = p.match(/^\/api\/invites\/(\w+)$/);
+    if (m === 'DELETE' && im) {
+      need(ADMIN);
+      const r = db.prepare('UPDATE invites SET revoked = 1 WHERE id = ?').run(im[1]);
+      if (!r.changes) throw U.httpError(404, 'not_found');
+      audit(me, 'invite_revoke', im[1], ip);
+      return U.sendJson(res, 200, { ok: true });
+    }
+    if (m === 'GET' && p === '/api/pending') {
+      need(ADMIN);
+      return U.sendJson(res, 200, db.prepare('SELECT id, label, guest, size, taken, at FROM pending ORDER BY at').all());
+    }
+    const pv = p.match(/^\/pending\/(\w+)$/);
+    if (m === 'GET' && pv) {
+      need(ADMIN);
+      const row = db.prepare('SELECT file FROM pending WHERE id = ?').get(pv[1]);
+      if (!row) throw U.httpError(404, 'not_found');
+      return sendFile(res, path.join(pendingDir, row.file), { 'Cache-Control': 'private, max-age=3600' });
+    }
+    function approvePending(row) {
+      ensureHashes();
+      const src = path.join(pendingDir, row.file);
+      if (byHash.has(row.hash) && fs.existsSync(path.join(uploadsDir, byHash.get(row.hash)))) { rmQuiet(src); db.prepare('DELETE FROM pending WHERE id = ?').run(row.id); return false; }
+      const kind = path.extname(row.file).slice(1);
+      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const file = `${stamp}-${crypto.randomBytes(3).toString('hex')}-${U.safeName(row.label)}.${kind}`;
+      fs.renameSync(src, path.join(uploadsDir, file));
+      if (row.taken && row.taken > Date.UTC(1990, 0, 1) && row.taken < Date.now() + 86400000) {
+        try { fs.utimesSync(path.join(uploadsDir, file), row.taken / 1000, row.taken / 1000); } catch { /* keep time */ }
+      }
+      db.prepare('INSERT OR REPLACE INTO uploads (file, user_id, user_name, at) VALUES (?, NULL, ?, ?)').run(file, `${row.guest || 'Guest'} · ${row.label}`.slice(0, 80), Date.now());
+      fileHash[file] = row.hash;
+      byHash.set(row.hash, file);
+      db.prepare('DELETE FROM pending WHERE id = ?').run(row.id);
+      return true;
+    }
+    const pa = p.match(/^\/api\/pending\/(\w+)\/approve$/);
+    if (m === 'POST' && (pa || p === '/api/pending/approve-all')) {
+      need(ADMIN);
+      const rows = pa ? [db.prepare('SELECT * FROM pending WHERE id = ?').get(pa[1])].filter(Boolean) : db.prepare('SELECT * FROM pending ORDER BY at').all();
+      if (pa && !rows.length) throw U.httpError(404, 'not_found');
+      let approved = 0;
+      for (const r of rows) if (approvePending(r)) approved++;
+      saveHashes();
+      lib.invalidate();
+      audit(me, 'pending_approve', `${approved} of ${rows.length}`, ip);
+      return U.sendJson(res, 200, { approved, skipped: rows.length - approved });
+    }
+    const pr = p.match(/^\/api\/pending\/(\w+)$/);
+    if (m === 'DELETE' && (pr || p === '/api/pending')) {
+      need(ADMIN);
+      const rows = pr ? [db.prepare('SELECT * FROM pending WHERE id = ?').get(pr[1])].filter(Boolean) : db.prepare('SELECT * FROM pending').all();
+      if (pr && !rows.length) throw U.httpError(404, 'not_found');
+      for (const r of rows) { rmQuiet(path.join(pendingDir, r.file)); db.prepare('DELETE FROM pending WHERE id = ?').run(r.id); }
+      audit(me, 'pending_reject', `${rows.length} photos`, ip);
+      return U.sendJson(res, 200, { rejected: rows.length });
     }
 
     // ---- management

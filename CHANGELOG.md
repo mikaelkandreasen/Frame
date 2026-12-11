@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- **Guest links with approval inbox.** Under *Guest links* an admin creates a link (name, valid 1-30 days, max photos) and
+  gets the link plus a **QR code** to hand out. Guests need no account: they open the link, pick photos and send. The photos
+  are shrunk and stripped of metadata in their browser, and wait in an **Inbox** until an admin approves or rejects them
+  (one by one or all at once). Nothing reaches the frame before approval. The server stores only a hash of the link, so it can
+  be shown only once; links can be disabled at any time. Limits: per link, per IP, and for the inbox as a whole (300 photos / 1.5 GB);
+  wrong guesses of a link are throttled. Duplicates of photos already on the frame or in the inbox are skipped.
+- **Favourites.** Family and admins star photos in the gallery. New setting: treat all alike, show favourites three times
+  as often (shuffle), or only favourites.
+- QR code generator without dependencies (`public/assets/qr.js`), checked against an independent QR reader.
+
+### Changed
+- Database migrations 2 and 3 (copy of `frame.db` is made first). Nothing is lost on upgrade.
+- Photo preparation (shrink, strip metadata, date taken) moved to a shared helper used by the admin page and the guest page.
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

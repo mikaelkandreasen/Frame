@@ -5,7 +5,6 @@
   const me = await FR.me();
   const isAdmin = me.role === 'owner' || me.role === 'admin';
   const $ = (id) => document.getElementById(id);
-  const MAX_SIDE = 2560;
 
   // each section is shown only to the roles that may use it (the server checks again)
   document.querySelectorAll('[data-role="admin"]').forEach((el) => { if (!isAdmin) el.remove(); });
@@ -42,27 +41,8 @@
     ].filter(Boolean));
   }
 
-  // ---- upload: the browser removes EXIF/GPS and shrinks the photo, but sends the date it was taken
-  async function prepare(file) {
-    let taken = file.lastModified;
-    if (/jpe?g/i.test(file.type) || /\.jpe?g$/i.test(file.name)) {
-      try { taken = FRexif.exifDate(new Uint8Array(await file.slice(0, 131072).arrayBuffer())) || taken; } catch { /* keep file date */ }
-    }
-    if (file.type === 'image/gif' || file.type === 'image/avif') return { blob: file, name: file.name, taken };
-    try {
-      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * scale);
-      c.height = Math.round(bmp.height * scale);
-      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      bmp.close();
-      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
-      return blob ? { blob, name: file.name.replace(/\.[^.]*$/, '') + '.jpg', taken } : { blob: file, name: file.name, taken };
-    } catch {
-      return { blob: file, name: file.name, taken }; // the browser cannot decode it (e.g. HEIC): the server will say no
-    }
-  }
+  // ---- upload: FR.prepare removes EXIF/GPS and shrinks the photo, but keeps the date it was taken
+  const prepare = (f) => FR.prepare(f);
 
   async function upload(files) {
     const list = [...files];
@@ -138,6 +118,7 @@
         h('div', {}, h('label', { for: 's-ord' }, t('admin.order')), sel('s-ord', ['shuffle', 'newest', 'name'], s.order, 'admin.order'))),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-clock', checked: s.showClock }), t('admin.show_clock')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cap', checked: s.showCaption }), t('admin.show_caption')),
+      h('div', {}, h('label', { for: 's-fav' }, t('admin.favorites')), sel('s-fav', ['off', 'more', 'only'], s.favorites, 'admin.favorites')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-otd', checked: s.onThisDay }), t('admin.on_this_day')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-night', checked: s.night.enabled }), t('admin.night')),
       h('div', { class: 'grid2' },
@@ -149,7 +130,7 @@
       try {
         await api('/api/settings', { method: 'PUT', json: {
           intervalSec: Number($('s-int').value), transition: $('s-tr').value, fit: $('s-fit').value, order: $('s-ord').value,
-          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked,
+          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value,
           night: { enabled: $('s-night').checked, from: $('s-from').value, to: $('s-to').value },
         } });
         msg.className = 'ok';
@@ -238,6 +219,68 @@
     $('account').replaceChildren(h('h2', {}, t('account.title')), form, msg);
   }
 
+  // ---- inbox: photos sent through guest links wait here until approved
+  async function renderInbox() {
+    const list = await api('/api/pending');
+    const msg = h('p', { class: 'ok', role: 'status' });
+    const refresh = () => { renderInbox(); if (isAdmin) renderStatus(); loadUploads(); };
+    const act = (fn) => async () => { try { await fn(); } catch (e) { alert(FR.err(e)); } };
+    $('inbox').replaceChildren(
+      h('div', { class: 'row between' }, h('h2', {}, t('inbox.title'), list.length ? ` · ${t('inbox.waiting', { n: list.length })}` : ''),
+        list.length ? h('div', {},
+          h('button', { class: 'primary', type: 'button', onclick: act(async () => {
+            const r = await api('/api/pending/approve-all', { method: 'POST' });
+            await refresh(); $('inbox').append(h('p', { class: 'ok' }, t('inbox.done', r)));
+          }) }, t('inbox.approve_all')), ' ',
+          h('button', { class: 'danger', type: 'button', onclick: act(async () => {
+            if (!confirm(t('inbox.reject_all_confirm', { n: list.length }))) return;
+            await api('/api/pending', { method: 'DELETE' }); refresh();
+          }) }, t('inbox.reject_all'))) : null),
+      list.length ? null : h('p', { class: 'muted' }, t('inbox.empty')),
+      h('div', { class: 'thumbs' }, list.map((p) => h('figure', { title: `${p.guest || ''} ${p.label}`.trim() },
+        h('img', { src: `/pending/${p.id}`, alt: '', loading: 'lazy' }),
+        h('figcaption', { class: 'muted' }, p.guest ? `${p.guest} · ${p.label}` : p.label),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'primary', onclick: act(async () => { await api(`/api/pending/${p.id}/approve`, { method: 'POST' }); refresh(); }) }, t('inbox.approve')),
+          h('button', { type: 'button', class: 'danger', onclick: act(async () => { await api(`/api/pending/${p.id}`, { method: 'DELETE' }); refresh(); }) }, t('inbox.reject')))))),
+      msg);
+  }
+
+  // ---- guest links
+  async function renderInvites(created) {
+    const list = await api('/api/invites');
+    const status = (i) => (i.revoked ? 'revoked' : i.expiresAt < Date.now() ? 'expired' : i.used >= i.maxFiles ? 'full' : 'active');
+    const label = h('input', { required: true, maxlength: 60, 'aria-label': t('invites.label'), placeholder: t('invites.label') });
+    const days = h('input', { type: 'number', min: 1, max: 30, value: 7, placeholder: t('invites.days'), 'aria-label': t('invites.days'), title: t('invites.days') });
+    const max = h('input', { type: 'number', min: 1, max: 200, value: 50, placeholder: t('invites.max'), 'aria-label': t('invites.max'), title: t('invites.max') });
+    const form = h('form', { class: 'row' }, label, days, max, h('button', { class: 'primary', type: 'submit' }, t('invites.create')));
+    const msg = h('p', { class: 'error', role: 'alert' });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/api/invites', { method: 'POST', json: { label: label.value, days: Number(days.value), maxFiles: Number(max.value) } });
+        renderInvites({ url: `${location.origin}${r.path}`, label: label.value });
+      } catch (ex) { msg.textContent = FR.err(ex); }
+    });
+    let box = null;
+    if (created) {
+      const copy = h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(created.url); copy.textContent = t('invites.copied'); } catch { input.select(); } } }, t('invites.copy'));
+      const input = h('input', { readonly: true, value: created.url, 'aria-label': created.label, onfocus: (e) => e.target.select() });
+      box = h('div', { class: 'qrbox' },
+        h('img', { alt: 'QR', width: 200, height: 200, src: `data:image/svg+xml;utf8,${encodeURIComponent(FRqr.svg(created.url))}` }),
+        h('div', {}, h('p', { class: 'ok' }, t('invites.created')), h('p', {}, h('strong', {}, created.label)), input, h('p', {}, copy)));
+    }
+    $('invites').replaceChildren(
+      h('h2', {}, t('invites.title')), h('p', { class: 'muted' }, t('invites.help')), form, msg, box,
+      list.length ? h('table', {}, h('tbody', {}, list.map((i) => {
+        const st = status(i);
+        return h('tr', {}, h('td', {}, i.label), h('td', { class: st === 'active' ? 'ok' : 'muted' }, t(`invites.s.${st}`)),
+          h('td', {}, t('invites.used', { used: i.used, max: i.maxFiles }), ' · ', t('invites.until', { date: new Date(i.expiresAt).toLocaleDateString(FR.lang) })),
+          h('td', { class: 'actions' }, st === 'active' ? h('button', { type: 'button', onclick: async () => { await api(`/api/invites/${i.id}`, { method: 'DELETE' }); renderInvites(); } }, t('invites.revoke')) : null));
+      }))) : h('p', { class: 'muted' }, t('invites.empty')),
+      h('p', { class: 'muted' }, t('invites.proxy_hint')));
+  }
+
   // ---- activity log
   async function renderAudit() {
     const rows = await api('/api/audit?limit=100');
@@ -250,7 +293,7 @@
 
   renderAccount();
   const jobs = [loadUploads(), renderDevices()];
-  if (isAdmin) jobs.push(renderStatus(), renderSettings(), renderUsers(), renderAudit());
+  if (isAdmin) jobs.push(renderStatus(), renderInbox(), renderInvites(), renderSettings(), renderUsers(), renderAudit());
   else $('ver').textContent = 'SAEM Frame';
   await Promise.all(jobs);
 })();
