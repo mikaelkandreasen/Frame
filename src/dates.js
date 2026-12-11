@@ -37,8 +37,23 @@ function createDates(db, lib) {
     } finally { running = false; }
   }
 
+  // Library photos that have a real EXIF date, by the second they were taken.
+  function takenIndex() {
+    const idx = new Map();
+    for (const p of lib.all()) {
+      if (p.source !== 'library') continue;
+      const t = lookup(p);
+      if (!t) continue;
+      const k = Math.floor(t / 1000);
+      if (!idx.has(k)) idx.set(k, []);
+      idx.get(k).push(p);
+    }
+    return idx;
+  }
+
   return {
     enrich,
+    takenIndex,
     dateOf: (p) => (p.source === 'library' ? lookup(p) : null) || p.mtime,
   };
 }

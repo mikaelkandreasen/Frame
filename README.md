@@ -69,8 +69,9 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 - `/gallery` shows every photo (from phones and from the Jottacloud folder) with thumbnails. Click a photo for the
   full-size viewer. "Delete all uploaded photos" removes everything that was added from phones, so you can add
   them again. The Jottacloud folder is never touched.
-- Uploading the same photo twice is skipped (the server compares file content). Note that a photo that is both in
-  the Jottacloud folder and uploaded from a phone is shown twice, the two sources are not compared.
+- Uploading the same photo twice is skipped (the server compares file content). A photo that is both in the Jottacloud
+  folder and uploaded from a phone cannot be compared byte for byte (phone photos are shrunk), so the management page
+  lists *Possible duplicates* by date taken (same second) and can delete the phone copies or hide them on the frame.
 - Settings apply to all frames within a minute. The photo list refreshes every minute and a new version of the
   app reloads the frame by itself.
 
@@ -103,8 +104,7 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   Jottacloud folder is slow, after that they come from the cache.
 - Passwords are hashed with scrypt (Node 22 has no built-in Argon2id and the app has no npm dependencies; scrypt is
   accepted by OWASP). Owner and admin sessions last 7 days, family 30, frame (viewer) accounts 365.
-- Not built yet: albums and several frames with their own selection, HEIC, comparing Jottacloud and phone photos for
-  duplicates, Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
+- Not built yet: albums and several frames with their own selection, HEIC, Home Assistant, server-side re-encoding of uploads. Guest photos are shrunk by the guest's browser, so a
   modified client could send an unshrunk (but still valid, size-limited) image; it still has to be approved by you.
 
 ## Backup

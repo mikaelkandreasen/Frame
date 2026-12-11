@@ -119,6 +119,7 @@
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-clock', checked: s.showClock }), t('admin.show_clock')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cap', checked: s.showCaption }), t('admin.show_caption')),
       h('div', {}, h('label', { for: 's-fav' }, t('admin.favorites')), sel('s-fav', ['off', 'more', 'only'], s.favorites, 'admin.favorites')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-hide', checked: s.hideDuplicates }), t('admin.hide_duplicates')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-otd', checked: s.onThisDay }), t('admin.on_this_day')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-night', checked: s.night.enabled }), t('admin.night')),
       h('div', { class: 'grid2' },
@@ -130,7 +131,7 @@
       try {
         await api('/api/settings', { method: 'PUT', json: {
           intervalSec: Number($('s-int').value), transition: $('s-tr').value, fit: $('s-fit').value, order: $('s-ord').value,
-          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value,
+          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, hideDuplicates: $('s-hide').checked,
           night: { enabled: $('s-night').checked, from: $('s-from').value, to: $('s-to').value },
         } });
         msg.className = 'ok';
@@ -219,6 +220,21 @@
     $('account').replaceChildren(h('h2', {}, t('account.title')), form, msg);
   }
 
+  // ---- possible duplicates: phone copies of photos that are also in the Jottacloud folder
+  async function renderDups() {
+    const list = await api('/api/duplicates');
+    $('dups').replaceChildren(
+      h('h2', {}, t('dups.title')), h('p', { class: 'muted' }, t('dups.help')),
+      list.length === 0 ? h('p', { class: 'muted' }, t('dups.none')) : h('div', {},
+        h('p', {}, h('strong', {}, t('dups.found', { n: list.length })), ' ',
+          h('button', { class: 'danger', type: 'button', onclick: async () => {
+            if (!confirm(t('dups.confirm', { n: list.length }))) return;
+            await api('/api/duplicates', { method: 'DELETE' });
+            renderStatus(); loadUploads(); renderDups();
+          } }, t('dups.delete'))),
+        h('table', {}, h('tbody', {}, list.slice(0, 50).map((d) => h('tr', {}, h('td', {}, d.upload.name), h('td', {}, '≈'), h('td', {}, `${d.library.folder ? `${d.library.folder}/` : ''}${d.library.name}`)))))));
+  }
+
   // ---- inbox: photos sent through guest links wait here until approved
   async function renderInbox() {
     const list = await api('/api/pending');
@@ -293,7 +309,7 @@
 
   renderAccount();
   const jobs = [loadUploads(), renderDevices()];
-  if (isAdmin) jobs.push(renderStatus(), renderInbox(), renderInvites(), renderSettings(), renderUsers(), renderAudit());
+  if (isAdmin) jobs.push(renderStatus(), renderInbox(), renderDups(), renderInvites(), renderSettings(), renderUsers(), renderAudit());
   else $('ver').textContent = 'SAEM Frame';
   await Promise.all(jobs);
 })();

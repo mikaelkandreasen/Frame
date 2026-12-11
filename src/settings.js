@@ -9,6 +9,7 @@ const DEFAULTS = {
   order: 'shuffle', // shuffle | newest | name
   showClock: false,
   showCaption: false,
+  hideDuplicates: false, // hide phone copies of photos that are also in the Jottacloud folder
   favorites: 'off', // off | more (favourites are shown three times as often) | only
   onThisDay: false, // show photos from today's date in earlier years first
   night: { enabled: false, from: '22:00', to: '07:00' },
@@ -28,6 +29,7 @@ function normalize(input = {}, base = DEFAULTS) {
     order: pick(input.order ?? base.order, ['shuffle', 'newest', 'name'], DEFAULTS.order),
     showClock: typeof input.showClock === 'boolean' ? input.showClock : base.showClock,
     showCaption: typeof input.showCaption === 'boolean' ? input.showCaption : base.showCaption,
+    hideDuplicates: typeof input.hideDuplicates === 'boolean' ? input.hideDuplicates : base.hideDuplicates,
     favorites: pick(input.favorites ?? base.favorites, ['off', 'more', 'only'], DEFAULTS.favorites),
     onThisDay: typeof input.onThisDay === 'boolean' ? input.onThisDay : base.onThisDay,
     night: {

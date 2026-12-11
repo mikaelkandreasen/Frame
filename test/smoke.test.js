@@ -441,7 +441,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
@@ -579,4 +579,35 @@ test('favourites: marked by family/admin, shown in the photo list, setting valid
   await call('PUT', '/api/settings', { favorites: 'off' });
   await call('DELETE', `/api/photos/${encodeURIComponent(photo.id)}`);
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM favorites').get().n, 0);
+});
+
+test('possible duplicates: a phone copy with the same date taken as a Jottacloud photo is found, hidden on request and removable', async () => {
+  const dir = path.join(app.cfg.libraryDir, 'Dup');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'orig.jpg'), jpegWithExif('2018:05:06 07:08:09'));
+  const taken = new Date(2018, 4, 6, 7, 8, 9).getTime();
+  await call('POST', '/api/rescan');
+  for (let i = 0; i < 40; i++) { // EXIF dates are read in the background
+    if ((await (await call('GET', '/api/photos')).json()).photos.find((p) => p.name === 'orig.jpg')?.date === taken) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const copy = await (await call('PUT', `/api/upload?name=copy.jpg&taken=${taken}`, Buffer.concat([JPEG, Buffer.from('dupcopy')]))).json();
+  const other = await (await call('PUT', `/api/upload?name=other.jpg&taken=${taken + 600000}`, Buffer.concat([JPEG, Buffer.from('other')]))).json();
+  assert.equal((await call('GET', '/api/duplicates', null, { cookie: (await makeUser('Dupfam', 'family')).cookie })).status, 403);
+  const dups = await (await call('GET', '/api/duplicates')).json();
+  assert.equal(dups.length, 1);
+  assert.equal(dups[0].upload.id, copy.id);
+  assert.equal(dups[0].library.name, 'orig.jpg');
+  const ids = async () => (await (await call('GET', '/api/photos')).json()).photos.map((p) => p.id);
+  assert.ok((await ids()).includes(copy.id));
+  await call('PUT', '/api/settings', { hideDuplicates: true });
+  assert.ok(!(await ids()).includes(copy.id) && (await ids()).includes(other.id)); // hidden on the frame, the other photo stays
+  await call('PUT', '/api/settings', { hideDuplicates: false });
+  assert.equal((await (await call('DELETE', '/api/duplicates')).json()).deleted, 1);
+  const left = await ids();
+  assert.ok(!left.includes(copy.id) && left.includes(other.id));
+  assert.ok(fs.existsSync(path.join(dir, 'orig.jpg'))); // the Jottacloud copy is never touched
+  fs.rmSync(dir, { recursive: true });
+  await call('DELETE', '/api/uploads');
+  await call('POST', '/api/rescan');
 });

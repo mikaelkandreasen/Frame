@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- **Possible duplicates between phone and Jottacloud.** Phone photos are shrunk and re-encoded, so their bytes never equal
+  the original. Instead, a phone photo is matched to a Jottacloud photo taken in the same second (EXIF date). The
+  management page lists the matches and can delete the phone copies (the Jottacloud folder is never touched). New setting
+  to hide such phone copies on the frame without deleting them. Photos shot in a burst can match by mistake, so it only
+  suggests; hiding is off by default.
+
 ## [0.4.0] - 2026-12-11
 
 ### Added

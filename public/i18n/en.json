@@ -177,5 +177,12 @@
   "admin.favorites": "Favourites on the frame",
   "admin.favorites.off": "Treat all photos the same",
   "admin.favorites.more": "Show favourites three times as often (shuffle)",
-  "admin.favorites.only": "Only show favourites"
+  "admin.favorites.only": "Only show favourites",
+  "dups.title": "Possible duplicates",
+  "dups.help": "Photos from phones are shrunk, so they cannot be compared byte for byte with the Jottacloud originals. Instead, photos taken in the same second are matched. Photos shot in a burst can match by mistake, so look before you delete. Only the phone copies are removed.",
+  "dups.none": "No phone photo matches a photo in the Jottacloud folder.",
+  "dups.found": "{n} phone photos also seem to be in the Jottacloud folder.",
+  "dups.delete": "Delete the phone copies",
+  "dups.confirm": "Delete {n} phone copies? The Jottacloud photos are not touched.",
+  "admin.hide_duplicates": "Hide phone copies of photos that are also in the Jottacloud folder"
 }

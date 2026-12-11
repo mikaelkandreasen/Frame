@@ -177,5 +177,12 @@
   "admin.favorites": "Favoritter på rammen",
   "admin.favorites.off": "Alle billeder behandles ens",
   "admin.favorites.more": "Vis favoritter tre gange så ofte (tilfældig)",
-  "admin.favorites.only": "Vis kun favoritter"
+  "admin.favorites.only": "Vis kun favoritter",
+  "dups.title": "Mulige dubletter",
+  "dups.help": "Billeder fra telefoner er formindsket og kan derfor ikke sammenlignes byte for byte med originalerne i Jottacloud. I stedet matches billeder taget i samme sekund. Billeder i en serie kan ved en fejl matche, så kig efter, før du sletter. Kun telefonkopierne fjernes.",
+  "dups.none": "Intet telefonbillede matcher et billede i Jottacloud-mappen.",
+  "dups.found": "{n} telefonbilleder ser også ud til at ligge i Jottacloud-mappen.",
+  "dups.delete": "Slet telefonkopierne",
+  "dups.confirm": "Slet {n} telefonkopier? Billederne i Jottacloud røres ikke.",
+  "admin.hide_duplicates": "Skjul telefonkopier af billeder, der også ligger i Jottacloud-mappen"
 }

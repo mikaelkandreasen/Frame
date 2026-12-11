@@ -240,6 +240,21 @@ function createApp(opts = {}) {
     };
   }
 
+  // Phone copies of photos that are also in the Jottacloud folder. Phone uploads are shrunk and re-encoded, so the bytes
+  // never match; instead the date taken (EXIF, kept as file date on upload) is compared to the second. Bursts shot in the
+  // same second can match by mistake, which is why this only suggests and the admin decides.
+  function findDuplicates() {
+    const idx = dates.takenIndex();
+    if (!idx.size) return [];
+    const out = [];
+    for (const u of lib.all()) {
+      if (u.source !== 'upload') continue;
+      const hit = idx.get(Math.floor(u.mtime / 1000));
+      if (hit) out.push({ upload: u, library: hit[0] });
+    }
+    return out;
+  }
+
   const parseBody = async (req) => U.readJson(req);
   const uploaderOf = (file) => db.prepare('SELECT user_id, user_name FROM uploads WHERE file = ?').get(file);
 
@@ -345,11 +360,12 @@ function createApp(opts = {}) {
       need(ALL);
       dates.enrich().catch(() => {});
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
+      const hideSet = settings.get().hideDuplicates ? new Set(findDuplicates().map((d) => d.upload.id)) : null;
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       return U.sendJson(res, 200, {
         version: pkg.version,
         settings: settings.get(),
-        photos: lib.all().map((x) => ({
+        photos: lib.all().filter((x) => !hideSet || !hideSet.has(x.id)).map((x) => ({
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
@@ -551,6 +567,35 @@ function createApp(opts = {}) {
       for (const r of rows) { rmQuiet(path.join(pendingDir, r.file)); db.prepare('DELETE FROM pending WHERE id = ?').run(r.id); }
       audit(me, 'pending_reject', `${rows.length} photos`, ip);
       return U.sendJson(res, 200, { rejected: rows.length });
+    }
+
+    if (m === 'GET' && p === '/api/duplicates') {
+      need(ADMIN);
+      dates.enrich().catch(() => {});
+      return U.sendJson(res, 200, findDuplicates().map((d) => ({
+        upload: { id: d.upload.id, name: d.upload.name, by: uploaderOf(d.upload.name)?.user_name || null },
+        library: { id: d.library.id, name: d.library.name, folder: d.library.folder },
+      })));
+    }
+    if (m === 'DELETE' && p === '/api/duplicates') {
+      // Removes only the phone copies; the Jottacloud folder is never touched.
+      need(ADMIN);
+      ensureHashes();
+      const dups = findDuplicates();
+      for (const d of dups) {
+        const file = path.basename(d.upload.name);
+        const hit = lib.resolve(d.upload.id);
+        if (hit) rmQuiet(thumbPath(hit, d.upload.id));
+        rmQuiet(path.join(uploadsDir, file));
+        if (byHash.get(fileHash[file]) === file) byHash.delete(fileHash[file]);
+        delete fileHash[file];
+        db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
+        db.prepare('DELETE FROM favorites WHERE id = ?').run(d.upload.id);
+      }
+      saveHashes();
+      lib.invalidate();
+      audit(me, 'delete_duplicates', `${dups.length} phone copies`, ip);
+      return U.sendJson(res, 200, { deleted: dups.length });
     }
 
     // ---- management
