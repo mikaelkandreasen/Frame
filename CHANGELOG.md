@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.1] - 2026-12-11
+
+### Fixed
+- The Docker build failed with `"/scripts": not found` because `scripts` was listed in `.dockerignore`, but the image
+  needs `scripts/sync.sh` (cloud sync). `scripts` is no longer ignored.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added
