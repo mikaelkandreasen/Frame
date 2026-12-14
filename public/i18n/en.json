@@ -225,5 +225,11 @@
   "users.group_day": "Photos from the same day",
   "users.group_folder": "Photos from the same folder",
   "users.group_random": "Random photos",
-  "login.show": "Show password"
+  "login.show": "Show password",
+  "menu.label": "Menu",
+  "cat.overview": "Overview",
+  "cat.photos": "Photos",
+  "cat.slideshow": "Slideshow and sources",
+  "cat.users": "Users and access",
+  "cat.account": "Account and activity"
 }

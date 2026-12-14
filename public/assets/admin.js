@@ -9,6 +9,38 @@
   // each section is shown only to the roles that may use it (the server checks again)
   document.querySelectorAll('[data-role="admin"]').forEach((el) => { if (!isAdmin) el.remove(); });
 
+  // ---- side menu: one category at a time, the menu slides over the page (no scrolling up and down)
+  const CATS = ['overview', 'photos', 'slideshow', 'users', 'account'];
+  const cats = CATS.filter((c) => document.querySelector(`[data-cat="${c}"]`));
+  const menuBtn = h('button', { type: 'button', class: 'menu-btn', 'aria-controls': 'sidemenu', 'aria-expanded': 'false' });
+  const backdrop = h('div', { class: 'side-backdrop', hidden: true });
+  const side = h('nav', { id: 'sidemenu', class: 'sidemenu', 'aria-label': t('menu.label') },
+    h('div', { class: 'side-head' }, h('strong', {}, t('menu.label')), h('button', { type: 'button', class: 'side-close', 'aria-label': t('gallery.close') }, '×')),
+    cats.map((c) => h('a', { href: `#${c}`, 'data-go': c }, t(`cat.${c}`))));
+  document.querySelector('main').before(menuBtn);
+  document.body.append(backdrop, side);
+  const setMenu = (open) => {
+    side.classList.toggle('open', open);
+    backdrop.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', String(open));
+    if (open) side.querySelector('a[aria-current]')?.focus(); else if (document.activeElement && side.contains(document.activeElement)) menuBtn.focus();
+  };
+  function showCat(c) {
+    if (!cats.includes(c)) c = cats[0];
+    for (const el of document.querySelectorAll('[data-cat]')) el.hidden = el.dataset.cat !== c;
+    for (const a of side.querySelectorAll('a')) { if (a.dataset.go === c) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    menuBtn.textContent = `\u2630  ${t(`cat.${c}`)}`;
+    if (location.hash !== `#${c}`) history.replaceState(null, '', `#${c}`);
+    window.scrollTo(0, 0);
+  }
+  menuBtn.addEventListener('click', () => setMenu(!side.classList.contains('open')));
+  backdrop.addEventListener('click', () => setMenu(false));
+  side.querySelector('.side-close').addEventListener('click', () => setMenu(false));
+  side.addEventListener('click', (e) => { const a = e.target.closest('a[data-go]'); if (!a) return; e.preventDefault(); showCat(a.dataset.go); setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+  window.addEventListener('hashchange', () => showCat(location.hash.slice(1)));
+  showCat(location.hash.slice(1));
+
   const fmtDate = (ms) => new Date(ms).toLocaleString(FR.lang, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const fmtBytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round(n / 1e3)} kB`);
   const deviceName = (ua) => {
@@ -318,7 +350,7 @@
         renderInvites({ url: `${location.origin}${r.path}`, label: label.value });
       } catch (ex) { msg.textContent = FR.err(ex); }
     });
-    let box = null;
+    let box = '';
     if (created) {
       const copy = h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(created.url); copy.textContent = t('invites.copied'); } catch { input.select(); } } }, t('invites.copy'));
       const input = h('input', { readonly: true, value: created.url, 'aria-label': created.label, onfocus: (e) => e.target.select() });

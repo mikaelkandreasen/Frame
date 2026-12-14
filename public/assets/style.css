@@ -130,6 +130,18 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame.hide-cursor, .frame.hide-cursor * { cursor: none; }
 
 /* gallery */
+/* admin: side menu that slides over the page */
+.menu-btn { position: sticky; display: block; top: .6rem; margin: .75rem 0 0 .75rem; z-index: 30; background: var(--navy); color: var(--stone); border: 1px solid var(--gold); padding: .45rem .8rem; width: auto; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.menu-btn:hover { color: var(--gold); }
+.side-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(11,31,58,.55); }
+.sidemenu { position: fixed; top: 0; bottom: 0; left: 0; z-index: 50; width: min(300px, 86vw); background: var(--navy); color: var(--stone); border-right: 3px solid var(--gold); padding: 1rem 0; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 4px 0 24px rgba(0,0,0,.4); display: flex; flex-direction: column; visibility: hidden; }
+.sidemenu.open { transform: none; visibility: visible; }
+.sidemenu .side-head { display: flex; justify-content: space-between; align-items: center; padding: 0 1.25rem .8rem; border-bottom: 1px solid var(--navy-line); margin-bottom: .5rem; }
+.sidemenu .side-close { background: transparent; color: var(--stone); border: 0; font-size: 1.6rem; line-height: 1; width: auto; padding: 0 .3rem; }
+.sidemenu a { display: block; padding: .8rem 1.25rem; color: var(--stone); text-decoration: none; border-left: 4px solid transparent; }
+.sidemenu a:hover { color: var(--gold); background: rgba(255,255,255,.05); }
+.sidemenu a[aria-current] { border-left-color: var(--gold); color: var(--gold); background: rgba(255,255,255,.07); }
+body:has(.menu-btn) main { padding-top: 1.25rem; }
 main.wide { max-width: 1280px; }
 .tabs { margin-bottom: .5rem; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }

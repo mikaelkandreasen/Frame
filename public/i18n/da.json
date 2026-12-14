@@ -225,5 +225,11 @@
   "users.group_day": "Billeder fra samme dag",
   "users.group_folder": "Billeder fra samme mappe",
   "users.group_random": "Tilfældige billeder",
-  "login.show": "Vis adgangskode"
+  "login.show": "Vis adgangskode",
+  "menu.label": "Menu",
+  "cat.overview": "Overblik",
+  "cat.photos": "Billeder",
+  "cat.slideshow": "Visning og kilder",
+  "cat.users": "Brugere og adgang",
+  "cat.account": "Konto og aktivitet"
 }

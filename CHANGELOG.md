@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.3] - 2026-12-14
+
+### Changed
+- **Management page with a side menu.** `/admin` now shows one category at a time: Overview, Photos, Slideshow and sources,
+  Users and access, Account and activity. The menu button (top left, stays in view while scrolling) opens a menu that slides
+  over the page; pick a category and the menu closes. Esc or a click outside closes it. The category is in the address
+  (`/admin#users`), so it can be bookmarked. Roles only see the categories they may use.
+
+### Fixed
+- A stray "null" under the guest link form.
+
 ## [0.8.2] - 2026-12-14
 
 ### Added
