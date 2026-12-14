@@ -224,5 +224,6 @@
   "users.view_group": "Collage-indhold",
   "users.group_day": "Billeder fra samme dag",
   "users.group_folder": "Billeder fra samme mappe",
-  "users.group_random": "Tilfældige billeder"
+  "users.group_random": "Tilfældige billeder",
+  "login.show": "Vis adgangskode"
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.2] - 2026-12-14
+
+### Added
+- *Show password* checkbox on the sign-in page, to see typing mistakes.
+
 ## [0.8.1] - 2026-12-11
 
 ### Fixed

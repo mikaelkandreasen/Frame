@@ -76,6 +76,8 @@ th, td { text-align: left; padding: .5rem .5rem; border-bottom: 1px solid var(--
 th { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold-dark); }
 
 /* login */
+/* login: the show-password checkbox */
+.login-wrap .show-pw { display: flex; align-items: center; gap: .5rem; margin: .5rem 0 0; font-size: .9rem; cursor: pointer; }
 body.login { background: var(--navy); min-height: 100vh; }
 .login-wrap { max-width: 380px; margin: 0 auto; padding: 14vh 1.25rem 2rem; text-align: center; }
 .login-wrap img.logo { width: 220px; max-width: 70%; height: auto; }

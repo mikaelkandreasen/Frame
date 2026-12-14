@@ -3,6 +3,7 @@
   const { t, api } = FR;
   const form = document.getElementById('form');
   const err = document.getElementById('err');
+  document.getElementById('showpw').addEventListener('change', (e) => { document.getElementById('pw').type = e.target.checked ? 'text' : 'password'; });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.textContent = '';

@@ -224,5 +224,6 @@
   "users.view_group": "Collage content",
   "users.group_day": "Photos from the same day",
   "users.group_folder": "Photos from the same folder",
-  "users.group_random": "Random photos"
+  "users.group_random": "Random photos",
+  "login.show": "Show password"
 }
