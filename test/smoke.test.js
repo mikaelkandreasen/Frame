@@ -441,7 +441,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', display: 'single', collageGroup: 'day', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
@@ -852,13 +852,13 @@ test('sync status per source is passed to the management page', async () => {
 test('collage: the display mode is stored per frame account, validated, and sent with the slideshow list', async () => {
   const tv = await makeUser('Collageskærm', 'viewer');
   const view = async () => (await (await call('GET', '/api/users')).json()).find((u) => u.id === tv.id).view;
-  assert.deepEqual(await view(), { mode: 'single', group: 'day' }); // default: as before
+  assert.deepEqual(await view(), { mode: 'default', group: 'day' }); // default: as the slideshow settings say
   assert.equal((await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'collage', group: 'folder' } })).status, 200);
   assert.deepEqual(await view(), { mode: 'collage', group: 'folder' });
   const d = await (await call('GET', '/api/photos?frame=1', null, { cookie: tv.cookie })).json();
   assert.deepEqual(d.view, { mode: 'collage', group: 'folder' });
   await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'x', group: 7 } });
-  assert.deepEqual(await view(), { mode: 'single', group: 'day' }); // junk becomes the defaults
+  assert.deepEqual(await view(), { mode: 'default', group: 'day' }); // junk becomes the defaults
   await call('PATCH', `/api/users/${tv.id}`, { view: { mode: 'collage', group: 'random' } });
   await call('PATCH', `/api/users/${tv.id}`, { album: null }); // other changes keep the view
   assert.deepEqual(await view(), { mode: 'collage', group: 'random' });
@@ -920,4 +920,16 @@ test('rotation and reactions: stored per photo, also settable from a frame accou
   await put({ rot: 270, react: 'up' });
   assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(phone.id)}`)).status, 200);
   assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM photo_meta WHERE id = ?').get(phone.id).n, 0); // gone with the photo
+});
+
+test('slideshow settings: collage can be chosen for all frames, validated', async () => {
+  assert.equal((await call('PUT', '/api/settings', { display: 'collage', collageGroup: 'folder' })).status, 200);
+  const tv = await makeUser('Fællesskærm', 'viewer');
+  const d = await (await call('GET', '/api/photos?frame=1', null, { cookie: tv.cookie })).json();
+  assert.equal(d.settings.display, 'collage');
+  assert.equal(d.settings.collageGroup, 'folder');
+  assert.deepEqual(d.view, { mode: 'default', group: 'day' }); // the account follows the slideshow settings
+  const r = await (await call('PUT', '/api/settings', { display: 'cube', collageGroup: 'x' })).json();
+  assert.deepEqual([r.display, r.collageGroup], ['single', 'day']); // junk becomes the defaults, like the other settings
+  await call('PUT', '/api/settings', { display: 'single', collageGroup: 'day' });
 });

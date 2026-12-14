@@ -236,5 +236,14 @@
   "frame.rotate_right": "Rotate right",
   "frame.react_heart": "Heart",
   "frame.react_up": "Thumbs up",
-  "frame.react_down": "Thumbs down"
+  "frame.react_down": "Thumbs down",
+  "admin.display": "Display",
+  "admin.display.single": "One photo at a time",
+  "admin.display.collage": "Collage (several photos at once)",
+  "admin.collage_group": "Collage content",
+  "admin.collage_group.day": "Photos from the same day",
+  "admin.collage_group.folder": "Photos from the same folder",
+  "admin.collage_group.random": "Random photos",
+  "admin.display_help": "Applies to all frames, unless a frame account has its own display under Users > Photos.",
+  "users.view_default": "As in the slideshow settings"
 }

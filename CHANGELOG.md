@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1] - 2026-12-14
+
+### Added
+- **Collage in the slideshow settings.** *Settings > Display* chooses one photo at a time or a collage (and which photos are
+  put together: same day, same folder, random) for all frames. A frame account follows these settings by default; under
+  *Users > Photos > Display* it can still choose its own (*One photo at a time* or *Collage*). Existing accounts that
+  had a choice of their own keep it; the others follow the slideshow settings (which start as one photo at a time, so
+  nothing changes until you choose).
+
 ## [0.8.3] - 2026-12-14
 
 ### Changed

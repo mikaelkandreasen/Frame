@@ -236,5 +236,14 @@
   "frame.rotate_right": "Drej mod højre",
   "frame.react_heart": "Hjerte",
   "frame.react_up": "Tommel op",
-  "frame.react_down": "Tommel ned"
+  "frame.react_down": "Tommel ned",
+  "admin.display": "Visning",
+  "admin.display.single": "Ét billede ad gangen",
+  "admin.display.collage": "Collage (flere billeder på én gang)",
+  "admin.collage_group": "Collage-indhold",
+  "admin.collage_group.day": "Billeder fra samme dag",
+  "admin.collage_group.folder": "Billeder fra samme mappe",
+  "admin.collage_group.random": "Tilfældige billeder",
+  "admin.display_help": "Gælder alle rammer, medmindre en rammekonto har sin egen visning under Brugere > Billeder.",
+  "users.view_default": "Som i slideshow-indstillingerne"
 }

@@ -12,6 +12,8 @@ const DEFAULTS = {
   hideDuplicates: false, // hide phone copies of photos that are also in the Jottacloud folder
   calendar: { enabled: true, feeds: [] }, // swipe up on the frame opens the calendar; feeds = iCalendar URLs
   favorites: 'off', // off | more (favourites are shown three times as often) | only
+  display: 'single', // single | collage: several photos at once (a frame account can choose its own, see view.js)
+  collageGroup: 'day', // day | folder | random: which photos are put together in a collage
   onThisDay: false, // show photos from today's date in earlier years first
   night: { enabled: false, from: '22:00', to: '07:00' },
 };
@@ -44,6 +46,8 @@ function normalize(input = {}, base = DEFAULTS) {
     hideDuplicates: typeof input.hideDuplicates === 'boolean' ? input.hideDuplicates : base.hideDuplicates,
     calendar: normalizeCalendar(input.calendar, base.calendar),
     favorites: pick(input.favorites ?? base.favorites, ['off', 'more', 'only'], DEFAULTS.favorites),
+    display: pick(input.display ?? base.display, ['single', 'collage'], DEFAULTS.display),
+    collageGroup: pick(input.collageGroup ?? base.collageGroup, ['day', 'folder', 'random'], DEFAULTS.collageGroup),
     onThisDay: typeof input.onThisDay === 'boolean' ? input.onThisDay : base.onThisDay,
     night: {
       enabled: typeof n.enabled === 'boolean' ? n.enabled : b.enabled,

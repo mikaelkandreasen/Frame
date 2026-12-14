@@ -9,7 +9,7 @@
   FR.me().then((u) => { if (u.role === 'viewer') document.querySelectorAll('a[href="/admin"]').forEach((a) => { a.hidden = true; }); }).catch(() => {});
 
   let settings = null;
-  let view = { mode: 'single', group: 'day' };
+  let view = { mode: 'single', group: 'day' }; // what is in force (the account's own choice, or else the slideshow settings)
   let col = null; // the collage on screen: { set, tiles: [{el, photo}], key, replaced, queue }
   let version = null;
   let photos = [];
@@ -312,10 +312,12 @@
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
     const prevView = `${view.mode}:${view.group}`;
-    view = d.view || view;
     const prevOrder = settings?.order;
     const prevOtd = `${settings?.onThisDay}${settings?.favorites}`;
     settings = d.settings;
+    // the account's own display, or else the one of the slideshow settings
+    const own = d.view || { mode: 'default', group: 'day' };
+    view = own.mode === 'default' ? { mode: settings.display || 'single', group: settings.collageGroup || 'day' } : own;
     applySettings();
     const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}:${d.photos.reduce((s, p) => s + (p.rot || 0) / 90 + (p.react ? p.react.length : 0), 0)}`;
     if (sig !== listSig || prevOrder !== settings.order || prevOtd !== `${settings.onThisDay}${settings.favorites}`) {

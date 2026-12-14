@@ -76,8 +76,8 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
   and choose which Jottacloud folders (top level) and/or phone photos it shows. Slideshow settings, favourites and the
   night mode are shared by all frames. Folders are the sources from step 4 (`Jottacloud`, `Drive`, `Dropbox` ...) and the
   folders inside them.
-- **Collage.** In the same *Photos* panel each frame account also has a *Display* setting: *One photo at a time* (default) or
-  *Collage*, several photos at once. The collage is made of photos from the **same day**, the **same folder** or **random**
+- **Collage.** Choose it for all frames under *Settings > Display* (*One photo at a time* or *Collage*, several photos at once). A frame
+  account follows that by default; in the *Photos* panel of the account its *Display* can be set to its own choice. The collage is made of photos from the **same day**, the **same folder** or **random**
   ones; a day or folder with only one photo is topped up with the next photos. The layout (two or three side by side, one
   large and two small, 2x2, 2x3 ...) is chosen from the orientation of the photos and the screen, so portrait photos stand
   upright next to each other and are cropped as little as possible. Every *seconds per photo* one photo is replaced

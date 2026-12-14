@@ -151,7 +151,10 @@
           h('select', { id: 's-int' }, intervals.sort((a, b) => a - b).map((n) => h('option', { value: n, selected: n === s.intervalSec }, String(n))))),
         h('div', {}, h('label', { for: 's-tr' }, t('admin.transition')), sel('s-tr', ['fade', 'slide', 'none'], s.transition, 'admin.transition')),
         h('div', {}, h('label', { for: 's-fit' }, t('admin.fit')), sel('s-fit', ['smart', 'cover', 'contain'], s.fit, 'admin.fit')),
-        h('div', {}, h('label', { for: 's-ord' }, t('admin.order')), sel('s-ord', ['shuffle', 'newest', 'name'], s.order, 'admin.order'))),
+        h('div', {}, h('label', { for: 's-ord' }, t('admin.order')), sel('s-ord', ['shuffle', 'newest', 'name'], s.order, 'admin.order')),
+        h('div', {}, h('label', { for: 's-disp' }, t('admin.display')), sel('s-disp', ['single', 'collage'], s.display, 'admin.display')),
+        h('div', {}, h('label', { for: 's-cgrp' }, t('admin.collage_group')), sel('s-cgrp', ['day', 'folder', 'random'], s.collageGroup, 'admin.collage_group'))),
+      h('p', { class: 'muted' }, t('admin.display_help')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-clock', checked: s.showClock }), t('admin.show_clock')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cap', checked: s.showCaption }), t('admin.show_caption')),
       h('div', {}, h('label', { for: 's-fav' }, t('admin.favorites')), sel('s-fav', ['off', 'more', 'only'], s.favorites, 'admin.favorites')),
@@ -172,7 +175,7 @@
       try {
         await api('/api/settings', { method: 'PUT', json: {
           intervalSec: Number($('s-int').value), transition: $('s-tr').value, fit: $('s-fit').value, order: $('s-ord').value,
-          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, hideDuplicates: $('s-hide').checked,
+          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, display: $('s-disp').value, collageGroup: $('s-cgrp').value, hideDuplicates: $('s-hide').checked,
           calendar: { enabled: $('s-cal').checked, feeds: $('s-feeds').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf('|'); return i < 0 ? { name: '', url: l } : { name: l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; }) },
           night: { enabled: $('s-night').checked, from: $('s-from').value, to: $('s-to').value },
         } });
@@ -215,8 +218,8 @@
       const some = h('input', { type: 'radio', name: 'sel', checked: !!u.album });
       const boxes = f.folders.map((x) => [x.name, h('input', { type: 'checkbox', checked: !!u.album?.folders.includes(x.name) })]);
       const up = h('input', { type: 'checkbox', checked: !!u.album?.uploads });
-      const v = u.view || { mode: 'single', group: 'day' };
-      const modeSel = h('select', { 'aria-label': t('users.view_mode') }, ['single', 'collage'].map((m) => h('option', { value: m, selected: v.mode === m }, t(`users.view_${m}`))));
+      const v = u.view || { mode: 'default', group: 'day' };
+      const modeSel = h('select', { 'aria-label': t('users.view_mode') }, ['default', 'single', 'collage'].map((m) => h('option', { value: m, selected: v.mode === m }, t(`users.view_${m}`))));
       const groupSel = h('select', { 'aria-label': t('users.view_group') }, ['day', 'folder', 'random'].map((g) => h('option', { value: g, selected: v.group === g }, t(`users.group_${g}`))));
       const syncGroup = () => { groupSel.disabled = modeSel.value !== 'collage'; };
       modeSel.addEventListener('change', syncGroup);
