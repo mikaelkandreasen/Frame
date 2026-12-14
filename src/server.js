@@ -414,6 +414,7 @@ function createApp(opts = {}) {
       const album = frameUser?.album || null;
       const hideSet = settings.get().hideDuplicates ? new Set(findDuplicates().map((d) => d.upload.id)) : null;
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
+      const meta = new Map(db.prepare('SELECT id, rotation, reaction FROM photo_meta').all().map((r) => [r.id, r]));
       return U.sendJson(res, 200, {
         version: pkg.version,
         settings: publicSettings(me.role),
@@ -422,6 +423,8 @@ function createApp(opts = {}) {
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
+          rot: meta.get(x.id)?.rotation || 0,
+          react: meta.get(x.id)?.reaction || null,
         })),
       });
     }
@@ -487,6 +490,27 @@ function createApp(opts = {}) {
       return U.sendJson(res, 201, { id: lib.idFor('upload', file), name: file });
     }
 
+    // Rotation and reaction (heart, thumbs up, thumbs down) of one photo. Frame accounts may set them too: it is done on the frame.
+    if (m === 'PUT' && p === '/api/photo-meta') {
+      need(ALL);
+      const b = await parseBody(req);
+      const id = String(b.id || '');
+      if (!lib.resolve(id)) throw U.httpError(404, 'not_found');
+      const cur = db.prepare('SELECT rotation, reaction FROM photo_meta WHERE id = ?').get(id) || { rotation: 0, reaction: null };
+      let { rotation, reaction } = cur;
+      if (b.rot !== undefined) {
+        if (![0, 90, 180, 270].includes(b.rot)) throw U.httpError(400, 'invalid_rotation');
+        rotation = b.rot;
+      }
+      if (b.react !== undefined) {
+        if (b.react !== null && !['heart', 'up', 'down'].includes(b.react)) throw U.httpError(400, 'invalid_reaction');
+        reaction = b.react;
+      }
+      if (!rotation && !reaction) db.prepare('DELETE FROM photo_meta WHERE id = ?').run(id);
+      else db.prepare('INSERT OR REPLACE INTO photo_meta (id, rotation, reaction, by, at) VALUES (?, ?, ?, ?, ?)').run(id, rotation, reaction, me.name, Date.now());
+      return U.sendJson(res, 200, { ok: true, rot: rotation, react: reaction });
+    }
+
     if (m === 'PUT' && p === '/api/favorite') {
       need(MEDIA);
       const b = await parseBody(req);
@@ -516,6 +540,7 @@ function createApp(opts = {}) {
       saveHashes();
       db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
       db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
+      db.prepare('DELETE FROM photo_meta WHERE id = ?').run(id);
       lib.invalidate();
       audit(me, 'delete_photo', file, ip);
       return U.sendJson(res, 200, { ok: true });
@@ -538,6 +563,7 @@ function createApp(opts = {}) {
       saveHashes();
       db.prepare('DELETE FROM uploads').run();
       db.prepare("DELETE FROM favorites WHERE id LIKE 'upload~%'").run();
+      db.prepare("DELETE FROM photo_meta WHERE id LIKE 'upload~%'").run();
       lib.invalidate();
       audit(me, 'delete_all_uploads', `${deleted} photos`, ip);
       return U.sendJson(res, 200, { deleted });
@@ -665,6 +691,7 @@ function createApp(opts = {}) {
         delete fileHash[file];
         db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
         db.prepare('DELETE FROM favorites WHERE id = ?').run(d.upload.id);
+        db.prepare('DELETE FROM photo_meta WHERE id = ?').run(d.upload.id);
       }
       saveHashes();
       lib.invalidate();

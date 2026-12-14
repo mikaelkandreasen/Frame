@@ -82,9 +82,13 @@
     let pool;
     if (group === 'random') {
       pool = [];
-      for (let i = 1; i < order.length && pool.length < 5; i++) pool.push(order[(seed + i) % order.length]);
+      for (let i = 1; i < order.length && pool.length < 5; i++) {
+        const p = order[(seed + i) % order.length];
+        if (p.id !== first.id && !pool.some((q) => q.id === p.id)) pool.push(p);
+      }
     } else {
       pool = order.filter((p) => p.id !== first.id && groupKey(p, group) === key);
+      pool = pool.filter((p, i) => pool.findIndex((q) => q.id === p.id) === i); // a photo can be in the order several times
       // the order is a shuffle: the first photos of the pool are already a fair sample, but their number is limited by the group
     }
     const n = pickCount(1 + pool.length, rng);

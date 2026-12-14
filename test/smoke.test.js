@@ -896,3 +896,28 @@ test('collage logic: layouts follow the photo orientation, groups follow the day
   assert.equal(rep.id, '3-3');
   assert.equal(C.pickReplacement(order, [order[0], order[2], order[3]], 'day', b.key, 0), null); // none left: a new collage
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+test('rotation and reactions: stored per photo, also settable from a frame account, validated, removed with the photo', async () => {
+  const tv = await makeUser('Reaktionsskærm', 'viewer');
+  const list = async () => (await (await call('GET', '/api/photos?frame=1', null, { cookie: tv.cookie })).json()).photos;
+  const phone = await (await call('PUT', '/api/upload?name=meta.jpg', Buffer.concat([JPEG, Buffer.from('meta-test')]))).json();
+  const get = async () => (await list()).find((p) => p.id === phone.id);
+  assert.deepEqual([(await get()).rot, (await get()).react], [0, null]);
+  const put = (body, opts) => call('PUT', '/api/photo-meta', { id: phone.id, ...body }, opts);
+  assert.equal((await put({ rot: 90 }, { cookie: tv.cookie })).status, 200); // the frame itself may do it
+  assert.equal((await put({ react: 'heart' }, { cookie: tv.cookie })).status, 200);
+  assert.deepEqual([(await get()).rot, (await get()).react], [90, 'heart']);
+  assert.equal((await put({ react: 'down' })).status, 200);
+  assert.deepEqual([(await get()).rot, (await get()).react], [90, 'down']); // the rotation is kept
+  assert.equal((await put({ rot: 45 })).status, 400);
+  assert.equal((await put({ react: 'angry' })).status, 400);
+  assert.equal((await call('PUT', '/api/photo-meta', { id: 'upload~bm9wZQ', rot: 90 })).status, 404);
+  assert.equal((await put({ react: null })).status, 200);
+  assert.deepEqual([(await get()).rot, (await get()).react], [90, null]);
+  await put({ rot: 0 });
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM photo_meta WHERE id = ?').get(phone.id).n, 0); // nothing left to remember
+  await put({ rot: 270, react: 'up' });
+  assert.equal((await call('DELETE', `/api/photos/${encodeURIComponent(phone.id)}`)).status, 200);
+  assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM photo_meta WHERE id = ?').get(phone.id).n, 0); // gone with the photo
+});

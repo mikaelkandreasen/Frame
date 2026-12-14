@@ -81,6 +81,17 @@ const MIGRATIONS = [
     version: 5,
     sql: `ALTER TABLE users ADD COLUMN view TEXT;`, // JSON, see view.js; NULL = one photo at a time
   },
+  {
+    version: 6,
+    // what was decided about a photo on the frame: how it is rotated (the file itself is never changed) and a reaction
+    sql: `CREATE TABLE photo_meta (
+      id TEXT PRIMARY KEY,
+      rotation INTEGER NOT NULL DEFAULT 0,
+      reaction TEXT,
+      by TEXT,
+      at INTEGER
+    );`,
+  },
 ];
 
 function openDb(file) {

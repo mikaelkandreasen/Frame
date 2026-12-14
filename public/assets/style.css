@@ -96,8 +96,11 @@ body.login { background: var(--navy); min-height: 100vh; }
 body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hidden; }
 .frame .layer { position: fixed; inset: 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease, transform var(--tdur, 1.2s) ease; will-change: opacity, transform; background: #000; }
 .frame .layer.show { opacity: 1; }
-.frame .layer .bg { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(38px) brightness(.55); }
-.frame .layer .fg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.frame .layer .bg { position: absolute; left: 50%; top: 50%; width: 112%; height: 112%; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); object-fit: cover; filter: blur(38px) brightness(.55); }
+.frame .layer .fg { position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; transform: translate(-50%, -50%) rotate(var(--rot, 0deg)); object-fit: contain; }
+/* a photo turned a quarter: the picture box is as wide as the screen is high, then turned */
+.frame .layer[data-rot="90"] .bg, .frame .layer[data-rot="270"] .bg { width: 112vh; height: 112vw; width: 112dvh; height: 112dvw; }
+.frame .layer[data-rot="90"] .fg, .frame .layer[data-rot="270"] .fg { width: 100vh; height: 100vw; width: 100dvh; height: 100dvw; }
 .frame.fit-cover .fg { object-fit: cover; }
 .frame.fit-cover .bg, .frame.fit-contain .bg { display: none; }
 .frame.fit-contain .layer { background: var(--navy); }
@@ -113,6 +116,13 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: cover; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; }
 .frame .tile img.show { opacity: 1; }
 .frame.fit-contain .tile img { object-fit: contain; }
+.frame .tile.sel::after { content: ''; position: absolute; inset: .35vmin; border: .5vmin solid var(--gold); border-radius: .4vmin; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.frame.show-ui.mode-collage .tile.sel::after { opacity: 1; }
+.frame .controls { flex-wrap: wrap; }
+.frame .controls .react[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); background: rgba(11,31,58,.95); }
+.frame .flash { position: fixed; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; font-size: 22vmin; pointer-events: none; opacity: 0; text-shadow: 0 2px 30px rgba(0,0,0,.8); }
+.frame .flash.go { animation: flash 1s ease-out; }
+@keyframes flash { 0% { opacity: 0; transform: scale(.6); } 20% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.15); } }
 .frame.tr-none .cset, .frame.tr-none .tile img { transition: none; }
 .frame .overlay { position: fixed; z-index: 4; text-shadow: 0 1px 12px rgba(0,0,0,.9); pointer-events: none; }
 .frame .clock { left: 2.2vmin; bottom: 2vmin; font-family: var(--font-head); font-size: 5vmin; letter-spacing: .02em; }

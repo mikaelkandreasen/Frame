@@ -231,5 +231,10 @@
   "cat.photos": "Photos",
   "cat.slideshow": "Slideshow and sources",
   "cat.users": "Users and access",
-  "cat.account": "Account and activity"
+  "cat.account": "Account and activity",
+  "frame.rotate_left": "Rotate left",
+  "frame.rotate_right": "Rotate right",
+  "frame.react_heart": "Heart",
+  "frame.react_up": "Thumbs up",
+  "frame.react_down": "Thumbs down"
 }

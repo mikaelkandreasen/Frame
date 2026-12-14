@@ -231,5 +231,10 @@
   "cat.photos": "Billeder",
   "cat.slideshow": "Visning og kilder",
   "cat.users": "Brugere og adgang",
-  "cat.account": "Konto og aktivitet"
+  "cat.account": "Konto og aktivitet",
+  "frame.rotate_left": "Drej mod venstre",
+  "frame.rotate_right": "Drej mod højre",
+  "frame.react_heart": "Hjerte",
+  "frame.react_up": "Tommel op",
+  "frame.react_down": "Tommel ned"
 }

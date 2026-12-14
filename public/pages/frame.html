@@ -14,6 +14,7 @@
   <div class="layer" id="layerA"><img class="bg" alt=""><img class="fg" alt=""></div>
   <div class="layer" id="layerB"><img class="bg" alt=""><img class="fg" alt=""></div>
   <div class="collage" id="collage"></div>
+  <div class="flash" id="flash" aria-hidden="true"></div>
   <div class="overlay clock" id="clock" hidden></div>
   <div class="overlay caption" id="caption" hidden></div>
   <div class="empty" id="empty" hidden>
@@ -29,6 +30,11 @@
     <button type="button" id="toggle" data-i18n-aria="frame.pause">&#10074;&#10074;</button>
     <button type="button" id="next" data-i18n-aria="frame.next">&#8250;</button>
     <button type="button" id="calbtn" data-i18n-aria="cal.open"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
+    <button type="button" id="rotl" data-i18n-aria="frame.rotate_left">&#8634;</button>
+    <button type="button" id="rotr" data-i18n-aria="frame.rotate_right">&#8635;</button>
+    <button type="button" id="rheart" class="react" data-react="heart" data-i18n-aria="frame.react_heart" aria-pressed="false">&#9829;</button>
+    <button type="button" id="rup" class="react" data-react="up" data-i18n-aria="frame.react_up" aria-pressed="false">&#128077;</button>
+    <button type="button" id="rdown" class="react" data-react="down" data-i18n-aria="frame.react_down" aria-pressed="false">&#128078;</button>
     <button type="button" id="full" data-i18n-aria="frame.fullscreen">&#9974;</button>
     <a class="btn" href="/admin" data-i18n-aria="frame.manage">&#9881;</a>
   </div>

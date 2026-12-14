@@ -87,6 +87,11 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
   under *Settings > Calendar on the frame*, one per line as `Name | address` (Google Calendar: Settings of the calendar,
   *Secret address in iCal format*; iCloud: share the calendar publicly and use the `webcal://` address). Swipe down on the top edge or
   press the x to go back. The server must be able to reach the calendar address.
+- **Rotate and react on the frame.** Touch the frame and use the controls: the two round arrows turn the photo a quarter
+  turn (stored per photo, so it stands correctly the next time; the file itself is not changed), and the heart, thumbs up and
+  thumbs down buttons give the photo a reaction (touch again to remove it). A heart is shown about 3 times as often, a
+  thumbs up 2 times, a thumbs down about a third as often as a normal photo. In a collage, touch a photo first, then use the
+  buttons. Rotation and reactions are shared by all frames.
 - **Favourites.** Open a photo in the gallery and press the star. *Settings > Favourites on the frame* chooses whether
   they are shown more often or exclusively.
 - Under *Devices* you see where each account is signed in and can sign a device out. *Activity* shows the latest

@@ -38,8 +38,15 @@
   function makeOrder() {
     let list = photos.slice();
     const favs = list.filter((p) => p.fav);
-    if (settings.favorites === 'only' && favs.length) list = favs;
+    const liked = list.filter((p) => p.fav || p.react === 'heart' || p.react === 'up');
+    if (settings.favorites === 'only' && liked.length) list = liked;
     else if (settings.favorites === 'more' && favs.length && settings.order === 'shuffle') list.push(...favs, ...favs);
+    // reactions: a heart is shown about 3 times as often, a thumbs up 2 times, a thumbs down about a third as often
+    if (settings.order === 'shuffle') {
+      for (const p of list.slice()) { if (p.react === 'heart') list.push(p, p); else if (p.react === 'up') list.push(p); }
+    }
+    const kept = list.filter((p) => p.react !== 'down' || Math.random() < 0.3);
+    if (kept.length) list = kept;
     if (settings.order === 'newest') list.sort((a, b) => b.date - a.date);
     else if (settings.order === 'name') list.sort((a, b) => `${a.folder}/${a.name}`.localeCompare(`${b.folder}/${b.name}`, undefined, { numeric: true }));
     else shuffle(list);
@@ -85,10 +92,13 @@
     const next = layers[(active + 1) % 2];
     const prev = active >= 0 ? layers[active] : null;
     for (const img of next.querySelectorAll('img')) img.src = urlOf(p);
+    next.dataset.rot = String(p.rot || 0);
+    next.style.setProperty('--rot', `${p.rot || 0}deg`);
     active = (active + 1) % 2;
     requestAnimationFrame(() => { next.classList.add('show'); if (prev) prev.classList.remove('show'); });
     shown = p;
     caption(p);
+    updateReact();
   }
 
   function schedule() {
@@ -109,8 +119,18 @@
     });
   }
 
+  // a rotated photo in a tile: the picture box is as wide as the tile is high, then turned
+  function rotateImg(tile, im, rot) {
+    if (!rot) { im.style.cssText = ''; return; }
+    const w = tile.el.clientWidth - 0.007 * Math.min(innerWidth, innerHeight) * 2;
+    const h = tile.el.clientHeight - 0.007 * Math.min(innerWidth, innerHeight) * 2;
+    const swap = rot % 180 !== 0;
+    im.style.cssText = `inset:auto;left:50%;top:50%;width:${swap ? h : w}px;height:${swap ? w : h}px;transform:translate(-50%,-50%) rotate(${rot}deg)`;
+  }
+
   function setTile(tile, p, im) {
     im.alt = '';
+    rotateImg(tile, im, p.rot || 0);
     tile.el.append(im);
     requestAnimationFrame(() => {
       im.classList.add('show');
@@ -131,7 +151,7 @@
       const loaded = await Promise.allSettled(batch.photos.map(loadImg));
       const ok = batch.photos.map((p, i) => ({ p, im: loaded[i].value })).filter((x) => x.im);
       if (!ok.length) continue;
-      const layout = P.chooseLayout(ok.map((x) => ({ ar: (x.im.naturalWidth || 4) / (x.im.naturalHeight || 3) })), innerWidth / innerHeight);
+      const layout = P.chooseLayout(ok.map((x) => { const ar = (x.im.naturalWidth || 4) / (x.im.naturalHeight || 3); return { ar: (x.p.rot || 0) % 180 ? 1 / ar : ar }; }), innerWidth / innerHeight);
       const set = document.createElement('div');
       set.className = 'cset';
       const tiles = layout.tiles.map((t2) => {
@@ -141,16 +161,19 @@
         el.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
         set.append(el);
         const tile = { el, photo: null };
+        el.addEventListener('pointerdown', () => { if (col) { col.sel = col.tiles.indexOf(tile); markSel(); updateReact(); } });
         setTile(tile, ok[t2.index].p, ok[t2.index].im);
         return tile;
       });
       const old = col;
-      col = { set, tiles, key: batch.key, replaced: 0, queue: shuffle(tiles.map((_, i) => i)) };
+      col = { set, tiles, key: batch.key, replaced: 0, queue: shuffle(tiles.map((_, i) => i)), sel: 0 };
       $('collage').append(set);
       requestAnimationFrame(() => { set.classList.add('show'); if (old) old.set.classList.remove('show'); });
       if (old) setTimeout(() => old.set.remove(), 1600);
       shown = ok[0].p;
       caption(shown);
+      markSel();
+      updateReact();
       schedule();
       return;
     }
@@ -167,7 +190,58 @@
     const p = P.pickReplacement(order, col.tiles.map((t2) => t2.photo), view.group, col.key, Math.floor(Math.random() * order.length));
     if (!p) return showCollage(1);
     try { setTile(col.tiles[idx], p, await loadImg(p)); col.replaced++; } catch { col.replaced++; }
+    updateReact();
     schedule();
+  }
+
+  // ---- rotate and react: act on the photo on screen (in a collage: on the tile that was touched last)
+  function markSel() {
+    if (!col) return;
+    col.tiles.forEach((t2, i) => t2.el.classList.toggle('sel', i === col.sel));
+  }
+  const current = () => (col && isCollage() ? col.tiles[col.sel]?.photo : shown) || shown;
+
+  function updateReact() {
+    const p = current();
+    for (const b of document.querySelectorAll('#controls .react')) b.setAttribute('aria-pressed', String(!!p && p.react === b.dataset.react));
+  }
+
+  // the change is made on the photo list too, so it counts at once; the server remembers it for the next time
+  async function setMeta(p, patch) {
+    if (!p) return;
+    const same = photos.find((x) => x.id === p.id);
+    for (const o of [p, same]) if (o) Object.assign(o, patch.rot !== undefined ? { rot: patch.rot } : {}, patch.react !== undefined ? { react: patch.react } : {});
+    try { await api('/api/photo-meta', { method: 'PUT', json: { id: p.id, ...patch } }); } catch { /* shown anyway, the next change tries again */ }
+  }
+
+  function rotate(delta) {
+    const p = current();
+    if (!p) return;
+    const rot = (((p.rot || 0) + delta) % 360 + 360) % 360;
+    setMeta(p, { rot });
+    if (col && isCollage()) {
+      const tile = col.tiles[col.sel];
+      const im = [...tile.el.querySelectorAll('img')].pop();
+      if (im) rotateImg(tile, im, rot);
+    } else {
+      const layer = layers[active];
+      if (layer) { layer.dataset.rot = String(rot); layer.style.setProperty('--rot', `${rot}deg`); }
+    }
+  }
+
+  function react(kind) {
+    const p = current();
+    if (!p) return;
+    const next = p.react === kind ? null : kind;
+    setMeta(p, { react: next });
+    updateReact();
+    if (next) {
+      const fl = $('flash');
+      fl.textContent = { heart: '\u2665', up: '\uD83D\uDC4D', down: '\uD83D\uDC4E' }[next];
+      fl.classList.remove('go');
+      void fl.offsetWidth;
+      fl.classList.add('go');
+    }
   }
 
   // switches between the one-photo and the collage display (also when the photos or the account's view setting change)
@@ -243,7 +317,7 @@
     const prevOtd = `${settings?.onThisDay}${settings?.favorites}`;
     settings = d.settings;
     applySettings();
-    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}`;
+    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}:${d.photos.reduce((s, p) => s + (p.rot || 0) / 90 + (p.react ? p.react.length : 0), 0)}`;
     if (sig !== listSig || prevOrder !== settings.order || prevOtd !== `${settings.onThisDay}${settings.favorites}`) {
       photos = d.photos;
       listSig = sig;
@@ -285,6 +359,9 @@
   $('next').addEventListener('click', () => { advance(1); showUI(); });
   $('toggle').addEventListener('click', () => { setPaused(!paused); showUI(); });
   $('full').addEventListener('click', toggleFullscreen);
+  $('rotl').addEventListener('click', () => { rotate(-90); showUI(); });
+  $('rotr').addEventListener('click', () => { rotate(90); showUI(); });
+  for (const b of document.querySelectorAll('#controls .react')) b.addEventListener('click', () => { react(b.dataset.react); showUI(); });
   document.addEventListener('pointermove', showUI);
   document.addEventListener('pointerdown', () => { showUI(); if (!wakeLock) lock(); });
   document.addEventListener('dblclick', toggleFullscreen);
