@@ -113,6 +113,10 @@
     const admin = u.role === 'owner' || u.role === 'admin';
     const sel = h('select', { 'aria-label': 'Language', onchange: () => { try { localStorage.setItem('frame.lang', sel.value); } catch { /* private mode */ } location.reload(); } },
       LANGS.map((l) => h('option', { value: l, selected: l === lang }, l === 'da' ? 'Dansk' : 'English')));
+    const themeBtn = h('button', { type: 'button', class: 'theme' }, '');
+    const themeLabel = () => { themeBtn.textContent = t(`theme.${window.saemTheme ? saemTheme.get() : 'system'}`); };
+    themeBtn.addEventListener('click', () => { if (window.saemTheme) { saemTheme.next(); themeLabel(); } });
+    themeLabel();
     const bar = h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM', 'data-brand': true }), h('span', { class: 'product' }, t('app.name'))),
       h('nav', {},
@@ -121,6 +125,7 @@
         u.role !== 'viewer' ? h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, admin ? t('nav.admin') : t('nav.upload')) : null),
       h('span', { class: 'who' }, `${u.name} · ${t(`role.${u.role}`)}`),
       sel,
+      themeBtn,
       h('button', { type: 'button', onclick: async () => { await fetch('/api/logout', { method: 'POST' }); location.href = '/login'; } }, t('nav.logout')));
     document.getElementById('top')?.replaceWith(bar);
     brandFallback(bar);

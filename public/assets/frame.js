@@ -237,7 +237,7 @@
     updateReact();
     if (next) {
       const fl = $('flash');
-      fl.textContent = { heart: '\u2665', up: '\uD83D\uDC4D', down: '\uD83D\uDC4E' }[next];
+      fl.replaceChildren(document.querySelector(`#controls .react[data-react="${next}"] svg`).cloneNode(true));
       fl.classList.remove('go');
       void fl.offsetWidth;
       fl.classList.add('go');

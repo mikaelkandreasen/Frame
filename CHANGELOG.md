@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.2] - 2026-12-16
+
+### Changed
+- **Brought in line with the SAEM design guide.** Light, dark and system mode (button in the header, remembered in the
+  browser) with the guide's semantic colours; dark mode is navy, never black. Primary buttons are navy on light and gold on dark.
+  Focus ring is 3 px gold. No shadows or gradients in the interface, no emoji: the rotate and reaction buttons are line icons.
+  The calendar colours, warning and success colours now come from the palette. On the frame screen itself the photo blur and the
+  text shadow on the clock remain, they keep the text readable over photos.
+- `LICENSE` (MIT for the code) and `LICENSE-DESIGN.md` (the SAEM design is proprietary), copyright line in the stylesheet,
+  licence label in the Docker image.
+
 ## [0.9.1] - 2026-12-14
 
 ### Added

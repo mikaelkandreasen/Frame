@@ -163,5 +163,11 @@ npm test        # unit and API tests, no dependencies to install
 npm start       # http://localhost:3000, uses ./data and /photos
 ```
 
-Colours and fonts are CSS variables at the top of `public/assets/style.css`. Versions follow `package.json`
+## Licence
+
+Code: MIT (`LICENSE`). Design: proprietary, see `LICENSE-DESIGN.md` (the stylesheet, logo and visual design are not covered by MIT).
+Fonts: SIL Open Font License (`public/fonts/OFL.txt`).
+
+Colours and fonts are CSS variables at the top of `public/assets/style.css` (light, dark and system mode, as in the
+SAEM design; the button in the header switches). Versions follow `package.json`
 and `CHANGELOG.md`; every release is delivered as a zip including `.git`.

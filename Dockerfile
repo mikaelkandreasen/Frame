@@ -1,4 +1,5 @@
 FROM node:22-alpine
+LABEL org.opencontainers.image.licenses="MIT AND LicenseRef-SAEM-Design"
 
 ENV NODE_ENV=production \
     PORT=3000 \

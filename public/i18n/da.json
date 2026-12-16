@@ -245,5 +245,8 @@
   "admin.collage_group.folder": "Billeder fra samme mappe",
   "admin.collage_group.random": "Tilfældige billeder",
   "admin.display_help": "Gælder alle rammer, medmindre en rammekonto har sin egen visning under Brugere > Billeder.",
-  "users.view_default": "Som i slideshow-indstillingerne"
+  "users.view_default": "Som i slideshow-indstillingerne",
+  "theme.system": "Tema: system",
+  "theme.light": "Tema: lys",
+  "theme.dark": "Tema: mørk"
 }
