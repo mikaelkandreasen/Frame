@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.3] - 2026-12-17
+
+### Security
+- Docker image moved from `node:22-alpine` to `node:24-alpine` (Node 22 is in maintenance and ends 30 April 2027); the tests pass on Node 24.
+- The image is rebuilt every Monday so it picks up the newest Node and Alpine security fixes.
+
 ## [0.9.2] - 2026-12-16
 
 ### Changed
