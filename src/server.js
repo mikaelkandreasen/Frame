@@ -9,6 +9,7 @@ const { createAuth, ROLES } = require('./auth');
 const { createSettings } = require('./settings');
 const { createLibrary } = require('./library');
 const { createDates } = require('./dates');
+const { createPlaces } = require('./places');
 const { createHeic } = require('./heic');
 const { createCalendar } = require('./calendar');
 const { createThrottle } = require('./throttle');
@@ -71,6 +72,13 @@ function createApp(opts = {}) {
   const heic = createHeic({ dir: path.join(cfg.dataDir, 'heic'), converter: opts.heicConverter ?? process.env.HEIC_CONVERTER });
   const lib = createLibrary({ uploadsDir, libraryDir: cfg.libraryDir, extraExt: heic.available() ? ['.heic', '.heif'] : [] });
   const dates = createDates(db, lib, heic);
+  // GEOCODER_URL: where positions are turned into place names (default OpenStreetMap Nominatim; empty = never look up)
+  const places = createPlaces({
+    db, url: String(env('GEOCODER_URL', 'https://nominatim.openstreetmap.org/reverse')),
+    userAgent: `SAEM-Frame/${require('../package.json').version} (self-hosted photo frame)`,
+    enabled: () => !!settings.get().captionPlace,
+    fetchFn: opts.geocoderFetch || globalThis.fetch, gapMs: opts.geocoderGapMs ?? 1100,
+  });
   const calendar = createCalendar({ settings, tz: process.env.TZ || 'Europe/Copenhagen' });
   const isHeic = (hit) => /\.(heic|heif)$/i.test(hit.abs);
   const heicKey = (id, hit) => heic.keyOf(id, hit.st.size, Math.round(hit.st.mtimeMs));
@@ -415,17 +423,28 @@ function createApp(opts = {}) {
       const hideSet = settings.get().hideDuplicates ? new Set(findDuplicates().map((d) => d.upload.id)) : null;
       const favs = new Set(db.prepare('SELECT id FROM favorites').all().map((r) => r.id));
       const meta = new Map(db.prepare('SELECT id, rotation, reaction FROM photo_meta').all().map((r) => [r.id, r]));
-      return U.sendJson(res, 200, {
-        version: pkg.version,
-        settings: publicSettings(me.role),
-        view: frameUser ? frameUser.view : undefined,
-        photos: lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => ({
+      const placeLang = url.searchParams.get('lang') === 'da' ? 'da' : 'en';
+      const wantPlace = !!settings.get().captionPlace;
+      const toLookUp = [];
+      const out = lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => {
+        const g = wantPlace ? dates.geoOf(x) : null;
+        const place = g ? places.nameFor(g.lat, g.lon, placeLang) : null;
+        if (g && !place) toLookUp.push(g);
+        return {
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
           rot: meta.get(x.id)?.rotation || 0,
           react: meta.get(x.id)?.reaction || null,
-        })),
+          ...(place ? { place } : {}),
+        };
+      });
+      if (toLookUp.length) places.want(toLookUp, placeLang);
+      return U.sendJson(res, 200, {
+        version: pkg.version,
+        settings: publicSettings(me.role),
+        view: frameUser ? frameUser.view : undefined,
+        photos: out,
       });
     }
 
@@ -482,6 +501,12 @@ function createApp(opts = {}) {
         try { fs.utimesSync(abs, taken / 1000, taken / 1000); } catch { /* keep upload time */ }
       }
       db.prepare('INSERT OR REPLACE INTO uploads (file, user_id, user_name, at) VALUES (?, ?, ?, ?)').run(file, me.id, me.name, Date.now());
+      // The browser removes the GPS data from the photo itself; it sends the position separately, to be kept for the caption.
+      const lat = Number(url.searchParams.get('lat'));
+      const lon = Number(url.searchParams.get('lon'));
+      if (url.searchParams.get('lat') && url.searchParams.get('lon') && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat !== 0 || lon !== 0)) {
+        db.prepare('INSERT OR REPLACE INTO upload_geo (file, lat, lon) VALUES (?, ?, ?)').run(file, Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6);
+      }
       fileHash[file] = h;
       byHash.set(h, file);
       saveHashes();
@@ -539,6 +564,7 @@ function createApp(opts = {}) {
       delete fileHash[file];
       saveHashes();
       db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
+      db.prepare('DELETE FROM upload_geo WHERE file = ?').run(file);
       db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
       db.prepare('DELETE FROM photo_meta WHERE id = ?').run(id);
       lib.invalidate();
@@ -562,6 +588,7 @@ function createApp(opts = {}) {
       byHash = new Map();
       saveHashes();
       db.prepare('DELETE FROM uploads').run();
+      db.prepare('DELETE FROM upload_geo').run();
       db.prepare("DELETE FROM favorites WHERE id LIKE 'upload~%'").run();
       db.prepare("DELETE FROM photo_meta WHERE id LIKE 'upload~%'").run();
       lib.invalidate();
@@ -690,6 +717,7 @@ function createApp(opts = {}) {
         if (byHash.get(fileHash[file]) === file) byHash.delete(fileHash[file]);
         delete fileHash[file];
         db.prepare('DELETE FROM uploads WHERE file = ?').run(file);
+        db.prepare('DELETE FROM upload_geo WHERE file = ?').run(file);
         db.prepare('DELETE FROM favorites WHERE id = ?').run(d.upload.id);
         db.prepare('DELETE FROM photo_meta WHERE id = ?').run(d.upload.id);
       }

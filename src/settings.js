@@ -9,6 +9,8 @@ const DEFAULTS = {
   order: 'shuffle', // shuffle | newest | name
   showClock: false,
   showCaption: false,
+  captionPlace: false, // caption: show the place the photo was taken (GPS from the photo, name looked up at OpenStreetMap) instead of the folder
+  captionDate: 'month', // year | month | day
   hideDuplicates: false, // hide phone copies of photos that are also in the Jottacloud folder
   calendar: { enabled: true, feeds: [] }, // swipe up on the frame opens the calendar; feeds = iCalendar URLs
   favorites: 'off', // off | more (favourites are shown three times as often) | only
@@ -43,6 +45,8 @@ function normalize(input = {}, base = DEFAULTS) {
     order: pick(input.order ?? base.order, ['shuffle', 'newest', 'name'], DEFAULTS.order),
     showClock: typeof input.showClock === 'boolean' ? input.showClock : base.showClock,
     showCaption: typeof input.showCaption === 'boolean' ? input.showCaption : base.showCaption,
+    captionPlace: typeof input.captionPlace === 'boolean' ? input.captionPlace : base.captionPlace,
+    captionDate: pick(input.captionDate ?? base.captionDate, ['year', 'month', 'day'], DEFAULTS.captionDate),
     hideDuplicates: typeof input.hideDuplicates === 'boolean' ? input.hideDuplicates : base.hideDuplicates,
     calendar: normalizeCalendar(input.calendar, base.calendar),
     favorites: pick(input.favorites ?? base.favorites, ['off', 'more', 'only'], DEFAULTS.favorites),

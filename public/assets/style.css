@@ -162,7 +162,7 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame.tr-none .cset, .frame.tr-none .tile img { transition: none; }
 .frame .overlay { position: fixed; z-index: 4; text-shadow: 0 1px 12px rgba(0,0,0,.9); pointer-events: none; }
 .frame .clock { left: 2.2vmin; bottom: 2vmin; font-family: var(--font-head); font-size: 5vmin; letter-spacing: .02em; }
-.frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-size: 2.2vmin; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); text-align: right; }
+.frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-size: 2.6vmin; letter-spacing: .03em; color: var(--stone); text-align: right; }
 .frame .night { position: fixed; inset: 0; background: #000; z-index: 8; display: none; }
 .frame.is-night .night { display: block; }
 .frame .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: .6rem; padding: 1rem 1rem 1.4rem; background: rgba(11,31,58,.92); border-top: 1px solid var(--navy-line); opacity: 0; pointer-events: none; transition: opacity .25s; }

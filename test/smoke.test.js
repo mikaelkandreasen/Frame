@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
-const { exifDate } = require('../public/assets/exif.js');
+const { exifDate, exifInfo } = require('../public/assets/exif.js');
+const places = require('../src/places');
 const qr = require('../public/assets/qr.js');
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
@@ -441,7 +442,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', display: 'single', collageGroup: 'day', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, captionPlace: false, captionDate: 'month', hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', display: 'single', collageGroup: 'day', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });
@@ -932,4 +933,98 @@ test('slideshow settings: collage can be chosen for all frames, validated', asyn
   const r = await (await call('PUT', '/api/settings', { display: 'cube', collageGroup: 'x' })).json();
   assert.deepEqual([r.display, r.collageGroup], ['single', 'day']); // junk becomes the defaults, like the other settings
   await call('PUT', '/api/settings', { display: 'single', collageGroup: 'day' });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A JPEG whose EXIF block has a date and a GPS position (big-endian TIFF).
+function jpegWithGps(dateStr, lat, lon) {
+  const t = Buffer.alloc(178);
+  t.write('MM', 0, 'latin1'); t.writeUInt16BE(42, 2); t.writeUInt32BE(8, 4);
+  const entry = (at, tag, type, count, value) => { t.writeUInt16BE(tag, at); t.writeUInt16BE(type, at + 2); t.writeUInt32BE(count, at + 4); if (typeof value === 'number') t.writeUInt32BE(value, at + 8); else value.copy(t, at + 8); };
+  t.writeUInt16BE(2, 8); entry(10, 0x8769, 4, 1, 38); entry(22, 0x8825, 4, 1, 56);
+  t.writeUInt16BE(1, 38); entry(40, 0x9003, 2, 20, 158);
+  t.writeUInt16BE(4, 56);
+  entry(58, 1, 2, 2, Buffer.from(lat < 0 ? 'S\0' : 'N\0', 'latin1')); entry(70, 2, 5, 3, 110);
+  entry(82, 3, 2, 2, Buffer.from(lon < 0 ? 'W\0' : 'E\0', 'latin1')); entry(94, 4, 5, 3, 134);
+  const dms = (v, at) => { const a = Math.abs(v); const d = Math.floor(a); const m = Math.floor((a - d) * 60); const s = Math.round(((a - d) * 60 - m) * 60 * 100); [[d, 1], [m, 1], [s, 100]].forEach(([n, den], i) => { t.writeUInt32BE(n, at + i * 8); t.writeUInt32BE(den, at + i * 8 + 4); }); };
+  dms(lat, 110); dms(lon, 134);
+  Buffer.from(`${dateStr}\0`, 'latin1').copy(t, 158);
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), t]);
+  const len = Buffer.alloc(2); len.writeUInt16BE(payload.length + 2);
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), len, payload, Buffer.from([0xff, 0xda]), Buffer.alloc(100, 1)]);
+}
+
+test('EXIF: the GPS position is read (N/S and E/W), and a photo without one gives none', () => {
+  const g = exifInfo(jpegWithGps('2026:08:02 12:00:00', 55.266667, -8.233333));
+  assert.ok(Math.abs(g.lat - 55.266667) < 0.0005 && Math.abs(g.lon + 8.233333) < 0.0005, JSON.stringify(g));
+  assert.equal(g.taken, new Date(2026, 7, 2, 12, 0, 0).getTime());
+  const s = exifInfo(jpegWithGps('2026:08:02 12:00:00', -33.8688, 151.2093));
+  assert.ok(s.lat < -33.8 && s.lon > 151.2);
+  assert.deepEqual(exifInfo(jpegWithExif('2019:07:14 10:30:00')).lat, undefined);
+  assert.equal(exifInfo(JPEG).lat, undefined);
+  assert.equal(exifInfo(JPEG).taken ?? null, null);
+  assert.equal(exifInfo(jpegWithGps('2026:08:02 12:00:00', 55.2, -8.2).subarray(0, 60)).lat, undefined); // cut off: no crash
+  assert.equal(exifDate(jpegWithGps('2026:08:02 12:00:00', 55.2, -8.2)), new Date(2026, 7, 2, 12, 0, 0).getTime());
+});
+
+test('places: the answer of the geocoder becomes "Place, Country"', () => {
+  assert.equal(places.format({ address: { island: 'Tory Island', county: 'Donegal', country: 'Ireland' } }), 'Tory Island, Ireland');
+  assert.equal(places.format({ address: { town: 'Skanderborg', municipality: 'Skanderborg Kommune', country: 'Danmark' } }), 'Skanderborg, Danmark');
+  assert.equal(places.format({ address: { country: 'Danmark' } }), 'Danmark');
+  assert.equal(places.format({}), '');
+  assert.equal(places.keyOf(55.2667, -8.2333), '55.27,-8.23');
+});
+
+test('caption place: off by default; when on, positions are rounded, looked up once per spot and kept; uploads keep their position', async () => {
+  const dataDir = path.join(tmp, 'geo-data');
+  const libDir = path.join(tmp, 'geo-lib');
+  fs.mkdirSync(path.join(libDir, 'Irland'), { recursive: true });
+  fs.writeFileSync(path.join(libDir, 'Irland', 'tory1.jpg'), jpegWithGps('2026:08:02 12:00:00', 55.266667, -8.233333));
+  fs.writeFileSync(path.join(libDir, 'Irland', 'tory2.jpg'), jpegWithGps('2026:08:02 12:05:00', 55.267, -8.2335)); // same spot, rounded
+  fs.writeFileSync(path.join(libDir, 'Irland', 'nopos.jpg'), jpegWithExif('2026:08:03 09:00:00'));
+  const asked = [];
+  const geocoderFetch = async (u, init) => {
+    asked.push({ url: String(u), ua: init.headers['User-Agent'] });
+    const lang = new URL(u).searchParams.get('accept-language');
+    return { ok: true, status: 200, json: async () => ({ address: { island: 'Tory Island', county: 'Donegal', country: lang === 'da' ? 'Irland' : 'Ireland' } }) };
+  };
+  const a = createApp({ port: 0, dataDir, libraryDir: libDir, password: OWNER_PW, heicConverter: 'none', geocoderFetch, geocoderGapMs: 0 });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  try {
+    const ck = (await login('owner', OWNER_PW, url)).cookie;
+    const c = (m, p, b) => fetch(url + p, { method: m, headers: { cookie: ck, ...(b && !Buffer.isBuffer(b) ? { 'Content-Type': 'application/json' } : {}) }, body: b ? (Buffer.isBuffer(b) ? b : JSON.stringify(b)) : undefined });
+    const photos = async (q = '') => (await (await c('GET', `/api/photos${q}`)).json()).photos;
+    const wait = async (fn) => { for (let i = 0; i < 60; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+
+    // off by default: nothing is sent anywhere
+    await wait(async () => (await photos()).find((p) => p.name === 'tory1.jpg'));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(asked.length, 0);
+    assert.equal((await photos()).find((p) => p.name === 'tory1.jpg').place, undefined);
+
+    assert.equal((await c('PUT', '/api/settings', { captionPlace: true, captionDate: 'year' })).status, 200);
+    const got = await wait(async () => (await photos('?lang=da')).find((p) => p.name === 'tory1.jpg' && p.place));
+    assert.equal(got.place, 'Tory Island, Irland');
+    const list = await photos('?lang=da');
+    assert.equal(list.find((p) => p.name === 'tory2.jpg').place, 'Tory Island, Irland'); // same spot: one lookup for both
+    assert.equal(list.find((p) => p.name === 'nopos.jpg').place, undefined); // no position: the folder name is used
+    assert.equal(asked.length, 1);
+    const q = new URL(asked[0].url).searchParams;
+    assert.equal(q.get('lat'), '55.27'); assert.equal(q.get('lon'), '-8.23'); // rounded, nothing else about the photo is sent
+    assert.match(asked[0].ua, /^SAEM-Frame\//);
+    assert.equal((await c('GET', '/api/settings').then((r) => r.json())).captionDate, 'year');
+
+    // an upload: the browser strips the GPS from the file and sends the position separately
+    const up = await c('PUT', '/api/upload?name=hav&taken=1785000000000&lat=55.27&lon=-8.23', Buffer.concat([JPEG, Buffer.from('upload-1')]));
+    assert.equal(up.status, 201);
+    const uploaded = await wait(async () => (await photos('?lang=da')).find((p) => p.source === 'upload' && p.place));
+    assert.equal(uploaded.place, 'Tory Island, Irland');
+    assert.equal(asked.length, 1); // cached
+    assert.equal((await c('PUT', '/api/upload?name=ingen&lat=999&lon=1', Buffer.concat([JPEG, Buffer.from('upload-2')]))).status, 201);
+    const none = (await photos('?lang=da')).find((p) => p.source === 'upload' && p.name.includes('ingen'));
+    assert.equal(none.place, undefined); // an impossible position is ignored
+    // deleting the photo removes its position
+    assert.equal((await c('DELETE', `/api/photos/${encodeURIComponent(uploaded.id)}`)).status, 200);
+    assert.equal(a.db.prepare('SELECT COUNT(*) n FROM upload_geo').get().n, 0);
+  } finally { await a.close(); }
 });

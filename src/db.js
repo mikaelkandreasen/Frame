@@ -92,6 +92,18 @@ const MIGRATIONS = [
       at INTEGER
     );`,
   },
+  {
+    version: 7,
+    // where a photo was taken (GPS from the EXIF block) and the place names looked up for it. Uploaded photos keep their
+    // position here too, because the browser removes the GPS data from the file itself.
+    sql: `
+      ALTER TABLE photo_dates ADD COLUMN lat REAL;
+      ALTER TABLE photo_dates ADD COLUMN lon REAL;
+      ALTER TABLE photo_dates ADD COLUMN geo INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE upload_geo (file TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL);
+      CREATE TABLE places (k TEXT NOT NULL, lang TEXT NOT NULL, name TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (k, lang));
+    `,
+  },
 ];
 
 function openDb(file) {

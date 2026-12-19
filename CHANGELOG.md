@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0] - 2026-12-19
+
+### Added
+- **Caption with the place and the date.** The frame can show where a photo was taken ("Tory Island, Ireland · 2026"), read
+  from the GPS position in the photo, with the date as year, month or day. Photos without a position show the folder name.
+  The collage shows the caption of the selected photo.
+- Off by default, switch it on in the slideshow settings. It sends each position, rounded to about 1 km, once to
+  OpenStreetMap's Nominatim to get the name, and keeps the name; `GEOCODER_URL` points it at another server or switches
+  lookups off. Place names follow the language of the screen (Danish or English).
+- Photos added from phones by a signed-in user keep their position in the database for the caption (the file is still stripped
+  of GPS data). Photos from guest links keep none.
+
+### Changed
+- The caption is sentence case in the light stone colour, a little larger, so it reads over any photo.
+- Migration 7 (a copy of the database is made first). Existing photos are read again once in the background to find their positions.
+
 ## [0.9.4] - 2026-12-19
 
 ### Changed

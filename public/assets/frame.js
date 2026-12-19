@@ -82,9 +82,11 @@
   function caption(p) {
     const el = $('caption');
     if (!settings.showCaption) { el.hidden = true; return; }
-    const folder = p.folder.split('/').pop();
-    const date = new Date(p.date).toLocaleDateString(FR.lang, { month: 'long', year: 'numeric' });
-    el.textContent = folder ? `${folder} · ${date}` : date;
+    // the place the photo was taken, if the owner wants it and the photo has a GPS position; else the folder name
+    const where = (settings.captionPlace && p.place) || p.folder.split('/').pop();
+    const fmt = settings.captionDate === 'year' ? { year: 'numeric' } : settings.captionDate === 'day' ? { day: 'numeric', month: 'long', year: 'numeric' } : { month: 'long', year: 'numeric' };
+    const date = new Date(p.date).toLocaleDateString(FR.lang, fmt);
+    el.textContent = where ? `${where} · ${date}` : date;
     el.hidden = false;
   }
 
@@ -161,7 +163,7 @@
         el.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
         set.append(el);
         const tile = { el, photo: null };
-        el.addEventListener('pointerdown', () => { if (col) { col.sel = col.tiles.indexOf(tile); markSel(); updateReact(); } });
+        el.addEventListener('pointerdown', () => { if (col) { col.sel = col.tiles.indexOf(tile); markSel(); updateReact(); if (tile.photo) caption(tile.photo); } });
         setTile(tile, ok[t2.index].p, ok[t2.index].im);
         return tile;
       });
@@ -171,7 +173,7 @@
       requestAnimationFrame(() => { set.classList.add('show'); if (old) old.set.classList.remove('show'); });
       if (old) setTimeout(() => old.set.remove(), 1600);
       shown = ok[0].p;
-      caption(shown);
+      caption(current());
       markSel();
       updateReact();
       schedule();
@@ -190,6 +192,7 @@
     const p = P.pickReplacement(order, col.tiles.map((t2) => t2.photo), view.group, col.key, Math.floor(Math.random() * order.length));
     if (!p) return showCollage(1);
     try { setTile(col.tiles[idx], p, await loadImg(p)); col.replaced++; } catch { col.replaced++; }
+    if (idx === col.sel) caption(p);
     updateReact();
     schedule();
   }
@@ -308,7 +311,7 @@
   }
 
   async function refresh() {
-    const d = await api('/api/photos?frame=1');
+    const d = await api(`/api/photos?frame=1&lang=${FR.lang}`);
     if (version && d.version !== version) { location.reload(); return; }
     version = d.version;
     const prevView = `${view.mode}:${view.group}`;

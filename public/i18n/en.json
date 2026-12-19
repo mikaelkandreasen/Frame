@@ -50,7 +50,7 @@
   "admin.order.newest": "Newest first",
   "admin.order.name": "By folder and name",
   "admin.show_clock": "Show clock",
-  "admin.show_caption": "Show folder name and date",
+  "admin.show_caption": "Show place or folder name, and date",
   "admin.night": "Turn the screen black at night",
   "admin.night_from": "From",
   "admin.night_to": "To",
@@ -248,5 +248,11 @@
   "users.view_default": "As in the slideshow settings",
   "theme.system": "Theme: system",
   "theme.light": "Theme: light",
-  "theme.dark": "Theme: dark"
+  "theme.dark": "Theme: dark",
+  "admin.caption_place": "Caption: show where the photo was taken (instead of the folder name)",
+  "admin.caption_place_help": "Uses the GPS position saved in the photo. The position is rounded to about 1 km and sent to OpenStreetMap (nominatim.openstreetmap.org) once per spot to get a place name, which is then kept. Nothing else is sent. Photos without a position show the folder name.",
+  "admin.caption_date": "Caption: date",
+  "admin.caption_date.year": "Year",
+  "admin.caption_date.month": "Month and year",
+  "admin.caption_date.day": "Day, month and year"
 }

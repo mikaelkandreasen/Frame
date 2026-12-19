@@ -50,7 +50,7 @@
   "admin.order.newest": "Nyeste først",
   "admin.order.name": "Efter mappe og navn",
   "admin.show_clock": "Vis ur",
-  "admin.show_caption": "Vis mappenavn og dato",
+  "admin.show_caption": "Vis sted eller mappenavn og dato",
   "admin.night": "Sluk skærmen (sort) om natten",
   "admin.night_from": "Fra",
   "admin.night_to": "Til",
@@ -248,5 +248,11 @@
   "users.view_default": "Som i slideshow-indstillingerne",
   "theme.system": "Tema: system",
   "theme.light": "Tema: lys",
-  "theme.dark": "Tema: mørk"
+  "theme.dark": "Tema: mørk",
+  "admin.caption_place": "Billedtekst: vis hvor billedet er taget (i stedet for mappenavnet)",
+  "admin.caption_place_help": "Bruger GPS-positionen, der er gemt i billedet. Positionen rundes af til ca. 1 km og sendes til OpenStreetMap (nominatim.openstreetmap.org) én gang pr. sted for at få et stednavn, som derefter gemmes. Intet andet sendes. Billeder uden position viser mappenavnet.",
+  "admin.caption_date": "Billedtekst: dato",
+  "admin.caption_date.year": "År",
+  "admin.caption_date.month": "Måned og år",
+  "admin.caption_date.day": "Dag, måned og år"
 }

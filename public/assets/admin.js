@@ -95,8 +95,8 @@
       while (i < list.length) {
         const f = list[i++];
         try {
-          const { blob, name, taken } = await prepare(f);
-          const r = await api(`/api/upload?name=${encodeURIComponent(name)}&taken=${taken}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' } });
+          const { blob, name, taken, geo } = await prepare(f);
+          const r = await api(`/api/upload?name=${encodeURIComponent(name)}&taken=${taken}${geo ? `&lat=${geo.lat}&lon=${geo.lon}` : ''}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' } });
           if (r.duplicate) skipped++; else ok++;
         } catch (e) { failed.push(f.name); }
         done++;
@@ -157,6 +157,9 @@
       h('p', { class: 'muted' }, t('admin.display_help')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-clock', checked: s.showClock }), t('admin.show_clock')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cap', checked: s.showCaption }), t('admin.show_caption')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-place', checked: s.captionPlace }), t('admin.caption_place')),
+      h('p', { class: 'muted' }, t('admin.caption_place_help')),
+      h('div', {}, h('label', { for: 's-cdate' }, t('admin.caption_date')), sel('s-cdate', ['year', 'month', 'day'], s.captionDate, 'admin.caption_date')),
       h('div', {}, h('label', { for: 's-fav' }, t('admin.favorites')), sel('s-fav', ['off', 'more', 'only'], s.favorites, 'admin.favorites')),
       h('h3', {}, t('admin.calendar')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 's-cal', checked: s.calendar.enabled }), t('admin.calendar_enabled')),
@@ -175,7 +178,7 @@
       try {
         await api('/api/settings', { method: 'PUT', json: {
           intervalSec: Number($('s-int').value), transition: $('s-tr').value, fit: $('s-fit').value, order: $('s-ord').value,
-          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, display: $('s-disp').value, collageGroup: $('s-cgrp').value, hideDuplicates: $('s-hide').checked,
+          showClock: $('s-clock').checked, showCaption: $('s-cap').checked, captionPlace: $('s-place').checked, captionDate: $('s-cdate').value, onThisDay: $('s-otd').checked, favorites: $('s-fav').value, display: $('s-disp').value, collageGroup: $('s-cgrp').value, hideDuplicates: $('s-hide').checked,
           calendar: { enabled: $('s-cal').checked, feeds: $('s-feeds').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf('|'); return i < 0 ? { name: '', url: l } : { name: l.slice(0, i).trim(), url: l.slice(i + 1).trim() }; }) },
           night: { enabled: $('s-night').checked, from: $('s-from').value, to: $('s-to').value },
         } });

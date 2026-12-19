@@ -132,13 +132,18 @@
   }
 
   // Shrinks a photo in the browser (max 2560 px) and re-encodes it as JPEG: removes GPS and other metadata and applies
-  // the rotation. The date taken (EXIF, else the file's date) is returned separately. Needs /assets/exif.js.
+  // the rotation. The date taken (EXIF, else the file's date) and the GPS position, if there is one, are returned separately. Needs /assets/exif.js.
   async function prepare(file, maxSide = 2560) {
     let taken = file.lastModified;
+    let geo = null;
     if (/jpe?g/i.test(file.type) || /\.jpe?g$/i.test(file.name)) {
-      try { taken = (window.FRexif && FRexif.exifDate(new Uint8Array(await file.slice(0, 131072).arrayBuffer()))) || taken; } catch { /* keep file date */ }
+      try {
+        const info = window.FRexif ? FRexif.exifInfo(new Uint8Array(await file.slice(0, 131072).arrayBuffer())) : {};
+        taken = info.taken || taken;
+        if (typeof info.lat === 'number' && typeof info.lon === 'number') geo = { lat: info.lat, lon: info.lon };
+      } catch { /* keep file date */ }
     }
-    if (file.type === 'image/gif' || file.type === 'image/avif') return { blob: file, name: file.name, taken };
+    if (file.type === 'image/gif' || file.type === 'image/avif') return { blob: file, name: file.name, taken, geo };
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
       const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
@@ -148,9 +153,9 @@
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
       bmp.close();
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.86));
-      return blob ? { blob, name: file.name.replace(/\.[^.]*$/, '') + '.jpg', taken } : { blob: file, name: file.name, taken };
+      return blob ? { blob, name: file.name.replace(/\.[^.]*$/, '') + '.jpg', taken, geo } : { blob: file, name: file.name, taken, geo };
     } catch {
-      return { blob: file, name: file.name, taken }; // the browser cannot decode it (e.g. HEIC): the server will say no
+      return { blob: file, name: file.name, taken, geo }; // the browser cannot decode it (e.g. HEIC): the server will say no
     }
   }
 
