@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.4] - 2026-12-19
+
+### Changed
+- **Photos are anchored at the top.** When a photo is cropped to fill its space (collage tiles, the "fill" fit, thumbnails in the
+  admin), the crop now takes from the bottom instead of the middle, so heads and faces stay in view, also on small screens.
+  The "fit whole photo" setting is unchanged.
+
 ## [0.9.3] - 2026-12-17
 
 ### Security

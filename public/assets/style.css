@@ -120,7 +120,7 @@ body.login { background: var(--navy); min-height: 100vh; }
 /* admin: photo grid */
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; margin-top: .75rem; }
 .thumbs figure { margin: 0; position: relative; }
-.thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--band); display: block; }
+.thumbs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0; border-radius: var(--radius); background: var(--band); display: block; }
 .thumbs button { position: absolute; top: 4px; right: 4px; padding: .15rem .5rem; font-size: .8rem; background: var(--surface); }
 .bar { height: 6px; background: var(--band); border-radius: var(--radius); overflow: hidden; margin-top: .5rem; }
 .bar > div { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
@@ -134,7 +134,7 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 /* a photo turned a quarter: the picture box is as wide as the screen is high, then turned */
 .frame .layer[data-rot="90"] .bg, .frame .layer[data-rot="270"] .bg { width: 112vh; height: 112vw; width: 112dvh; height: 112dvw; }
 .frame .layer[data-rot="90"] .fg, .frame .layer[data-rot="270"] .fg { width: 100vh; height: 100vw; width: 100dvh; height: 100dvw; }
-.frame.fit-cover .fg { object-fit: cover; }
+.frame.fit-cover .fg { object-fit: cover; object-position: 50% 0; }
 .frame.fit-cover .bg, .frame.fit-contain .bg { display: none; }
 .frame.fit-contain .layer { background: var(--navy); }
 .frame.tr-slide .layer { transform: translateX(6%); }
@@ -146,9 +146,9 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .cset { position: absolute; inset: 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; }
 .frame .cset.show { opacity: 1; }
 .frame .tile { position: absolute; overflow: hidden; padding: .35vmin; box-sizing: border-box; }
-.frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: cover; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; }
+.frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; }
 .frame .tile img.show { opacity: 1; }
-.frame.fit-contain .tile img { object-fit: contain; }
+.frame.fit-contain .tile img { object-fit: contain; object-position: 50% 50%; }
 .frame .tile.sel::after { content: ''; position: absolute; inset: .35vmin; border: .5vmin solid var(--gold); border-radius: .4vmin; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .frame.show-ui.mode-collage .tile.sel::after { opacity: 1; }
 .frame .controls { flex-wrap: wrap; }
@@ -192,7 +192,7 @@ main.wide { max-width: 1280px; }
 .tabs { margin-bottom: .5rem; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
 .gallery figure { margin: 0; cursor: pointer; }
-.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--band); display: block; }
+.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: 50% 0; border-radius: var(--radius); background: var(--band); display: block; }
 .gallery figure:hover img { outline: 2px solid var(--gold); }
 .lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(11,31,58,.96); display: flex; align-items: center; justify-content: center; }
 .lightbox > img { max-width: 100%; max-height: calc(100% - 4.5rem); object-fit: contain; }
