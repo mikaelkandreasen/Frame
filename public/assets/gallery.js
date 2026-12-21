@@ -17,7 +17,7 @@
   const photoUrl = (p) => `/photo/${encodeURIComponent(p.id)}`;
 
   async function load() {
-    const d = await api('/api/photos');
+    const d = await api(`/api/photos?lang=${FR.lang}`);
     all = d.photos.sort((a, b) => b.date - a.date);
     const n = (src) => all.filter((p) => p.source === src).length;
     $('delall').hidden = !isAdmin || n('upload') === 0;
@@ -90,10 +90,13 @@
   $('lbedit').addEventListener('click', () => {
     const p = view[cur];
     if (!p) return;
-    const c = p.cap || {};
+    // what was typed in, else what Frame found in the photo itself (GPS position and date taken), to be corrected if it is wrong
+    const c = p.cap || p.loc && { ...p.loc, year: new Date(p.date).getFullYear() } || { year: new Date(p.date).getFullYear() };
+    const found = !p.cap && !!p.loc;
     $('capcity').value = c.city || '';
     $('capcountry').value = c.country || '';
     $('capyear').value = c.year || '';
+    $('capnote').textContent = p.cap ? '' : found ? t('gallery.caption_found') : p.gps ? t('gallery.caption_gps') : t('gallery.caption_date_only');
     const n = sameFolder(p).length;
     $('caprow').hidden = n < 2;
     $('capall').checked = false;

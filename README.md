@@ -150,7 +150,7 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
   and the name is kept in the database, so 300 photos from one trip cost a few lookups. Nothing else about the photo
   is sent. Photos without a position show the folder name. Photos added from phones by a signed-in user keep their
   position in the database (the file itself is still stripped); photos from guest links keep none.
-- **Typing a caption yourself**: open a photo in `/gallery` and press *Caption* (owner, admin and family). Enter city, country and year,
+- **Typing a caption yourself**: open a photo in `/gallery` and press *Caption* (owner, admin and family). Enter city, country and year (if the photo has a GPS position and "show place" is on, the form starts with what Frame found, to correct),
   for this photo or for every photo in the same folder (a trip). It is shown on the frame in place of the GPS place or the folder
   name, and the year replaces the date. It is saved in Frame's database and **not written into the photo file**: the library
   folders are never changed, and a cloud sync would overwrite a changed file anyway. Deleting an uploaded photo removes its caption.

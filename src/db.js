@@ -109,6 +109,11 @@ const MIGRATIONS = [
     // a caption typed in by hand (city, country, year) for a photo; it is kept here, the photo file itself is never changed
     sql: `CREATE TABLE photo_caption (id TEXT PRIMARY KEY, city TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', year INTEGER, by TEXT, at INTEGER NOT NULL);`,
   },
+  {
+    version: 9,
+    // place names are kept as city and country too (they fill the caption form); old rows are NULL and are looked up once more
+    sql: `ALTER TABLE places ADD COLUMN city TEXT; ALTER TABLE places ADD COLUMN country TEXT;`,
+  },
 ];
 
 function openDb(file) {

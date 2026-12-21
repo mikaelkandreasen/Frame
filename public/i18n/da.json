@@ -266,5 +266,8 @@
   "gallery.caption_all_confirm": "Sæt denne billedtekst på {n} billeder?",
   "gallery.caption_help": "Vises på rammen i stedet for GPS-stedet eller mappenavnet. Gemmes i Frame, selve billedfilen ændres ikke.",
   "error.invalid_year": "Året skal være mellem 1800 og 2100.",
-  "error.invalid_caption": "Billedteksten er ikke gyldig."
+  "error.invalid_caption": "Billedteksten er ikke gyldig.",
+  "gallery.caption_found": "Udfyldt fra billedet: stedet fra GPS-positionen og året, det er taget. Ret det, der er forkert, og gem.",
+  "gallery.caption_gps": "Billedet har en GPS-position, men endnu intet stednavn. Det slås op, når \"vis hvor billedet er taget\" er slået til i slideshow-indstillingerne.",
+  "gallery.caption_date_only": "Billedet har ingen GPS-position. Året er datoen, billedet er taget, eller filens dato, hvis billedet ingen har."
 }

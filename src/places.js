@@ -10,19 +10,26 @@ const LOCAL = ['island', 'village', 'hamlet', 'town', 'city', 'municipality', 's
 
 const keyOf = (lat, lon) => `${lat.toFixed(2)},${lon.toFixed(2)}`;
 
-// "Tory Island, Ireland": the smallest named place of the answer plus the country
-function format(json) {
+const clean = (x) => String(x).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80);
+
+// the smallest named place of the answer ("Tory Island") and the country ("Ireland"), kept apart so they can fill the caption form
+function parts(json) {
   const a = (json && json.address) || {};
   const local = LOCAL.map((k) => a[k]).find((v) => typeof v === 'string' && v.trim());
-  const country = typeof a.country === 'string' ? a.country.trim() : '';
-  const clean = (x) => String(x).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80);
-  if (local && country && local !== country) return clean(`${local}, ${country}`);
-  return clean(local || country || '');
+  const country = typeof a.country === 'string' ? clean(a.country) : '';
+  const city = local ? clean(local) : '';
+  return { city: city === country ? '' : city, country };
 }
 
+// "Tory Island, Ireland"
+const join = (c) => [c.city, c.country].filter(Boolean).join(', ');
+const format = (json) => join(parts(json));
+
 function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch, gapMs = 1100 }) {
-  const sel = db.prepare('SELECT name FROM places WHERE k = ? AND lang = ?');
-  const put = db.prepare('INSERT OR REPLACE INTO places (k, lang, name, at) VALUES (?, ?, ?, ?)');
+  const sel = db.prepare('SELECT name, city, country FROM places WHERE k = ? AND lang = ?');
+  const put = db.prepare('INSERT OR REPLACE INTO places (k, lang, name, city, country, at) VALUES (?, ?, ?, ?, ?, ?)');
+  // rows from before the name was kept in two parts have no city or country yet: they are looked up again once
+  const complete = (r) => !!r && r.city !== null && r.country !== null;
   const todo = new Map(); // `lang|key` -> {lat, lon, lang}
   const retryAt = new Map(); // key -> when to try again after a failure
   let running = false;
@@ -30,9 +37,11 @@ function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch,
   const LANGS = ['en', 'da'];
   const langOf = (l) => (LANGS.includes(l) ? l : 'en');
 
+  // {name, city, country, stale} of a known spot, or null
   const nameFor = (lat, lon, lang) => {
     if (typeof lat !== 'number' || typeof lon !== 'number') return null;
-    return sel.get(keyOf(lat, lon), langOf(lang))?.name || null;
+    const r = sel.get(keyOf(lat, lon), langOf(lang));
+    return r && r.name ? { name: r.name, city: r.city || '', country: r.country || '', stale: !complete(r) } : null;
   };
 
   async function lookup(lat, lon, lang) {
@@ -46,7 +55,7 @@ function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch,
     const r = await fetchFn(u, { headers: { 'User-Agent': userAgent, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
     if (r.status === 429 || r.status >= 500) throw Object.assign(new Error('busy'), { slow: true });
     if (!r.ok) throw new Error(`geocoder ${r.status}`);
-    return format(await r.json());
+    return parts(await r.json());
   }
 
   async function run() {
@@ -58,10 +67,11 @@ function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch,
         todo.delete(tk);
         const { lang } = pos;
         const k = keyOf(pos.lat, pos.lon);
-        if (sel.get(k, lang)) continue;
+        if (complete(sel.get(k, lang))) continue;
         try {
-          const name = await lookup(pos.lat, pos.lon, lang);
-          if (name) put.run(k, lang, name, Date.now());
+          const got = await lookup(pos.lat, pos.lon, lang);
+          const name = join(got);
+          if (name) put.run(k, lang, name, got.city, got.country, Date.now());
           else retryAt.set(tk, Date.now() + 30 * 86400000); // nothing to name here (open sea): ask again in a month
         } catch (e) {
           retryAt.set(tk, Date.now() + (e.slow ? 15 * 60000 : 3600000));
@@ -82,7 +92,7 @@ function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch,
         if (typeof lat !== 'number' || typeof lon !== 'number') continue;
         const k = keyOf(lat, lon);
         const tk = `${lang}|${k}`;
-        if (todo.has(tk) || (retryAt.get(tk) || 0) > now || sel.get(k, lang)) continue;
+        if (todo.has(tk) || (retryAt.get(tk) || 0) > now || complete(sel.get(k, lang))) continue;
         todo.set(tk, { lat, lon, lang });
       }
       if (todo.size) run().catch(() => {});
@@ -91,4 +101,4 @@ function createPlaces({ db, url, userAgent, enabled, fetchFn = globalThis.fetch,
   };
 }
 
-module.exports = { createPlaces, format, keyOf };
+module.exports = { createPlaces, format, parts, keyOf };

@@ -266,5 +266,8 @@
   "gallery.caption_all_confirm": "Set this caption on {n} photos?",
   "gallery.caption_help": "Shown on the frame instead of the GPS place or folder name. It is saved in Frame, the photo file is not changed.",
   "error.invalid_year": "The year must be between 1800 and 2100.",
-  "error.invalid_caption": "The caption is not valid."
+  "error.invalid_caption": "The caption is not valid.",
+  "gallery.caption_found": "Filled in from the photo: the place from its GPS position and the year it was taken. Change what is wrong, then save.",
+  "gallery.caption_gps": "The photo has a GPS position, but no place name yet. It is looked up when \"show where the photo was taken\" is on in the slideshow settings.",
+  "gallery.caption_date_only": "The photo has no GPS position. The year is the date taken or, if the photo has none, the file date."
 }

@@ -1001,10 +1001,14 @@ test('caption place: off by default; when on, positions are rounded, looked up o
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(asked.length, 0);
     assert.equal((await photos()).find((p) => p.name === 'tory1.jpg').place, undefined);
+    assert.equal((await photos()).find((p) => p.name === 'tory1.jpg').gps, true); // the page learns that there is a position, never which
+    assert.equal((await photos()).find((p) => p.name === 'nopos.jpg').gps, undefined);
+    assert.equal(JSON.stringify(await photos()).includes('55.26'), false);
 
     assert.equal((await c('PUT', '/api/settings', { captionPlace: true, captionDate: 'year' })).status, 200);
     const got = await wait(async () => (await photos('?lang=da')).find((p) => p.name === 'tory1.jpg' && p.place));
     assert.equal(got.place, 'Tory Island, Irland');
+    assert.deepEqual(got.loc, { city: 'Tory Island', country: 'Irland' }); // kept apart: they fill the caption form
     const list = await photos('?lang=da');
     assert.equal(list.find((p) => p.name === 'tory2.jpg').place, 'Tory Island, Irland'); // same spot: one lookup for both
     assert.equal(list.find((p) => p.name === 'nopos.jpg').place, undefined); // no position: the folder name is used
@@ -1012,6 +1016,13 @@ test('caption place: off by default; when on, positions are rounded, looked up o
     const q = new URL(asked[0].url).searchParams;
     assert.equal(q.get('lat'), '55.27'); assert.equal(q.get('lon'), '-8.23'); // rounded, nothing else about the photo is sent
     assert.match(asked[0].ua, /^SAEM-Frame\//);
+    // a name stored before city and country were kept apart is shown at once and looked up once more
+    a.db.prepare('UPDATE places SET city = NULL, country = NULL').run();
+    const old = (await photos('?lang=da')).find((p) => p.name === 'tory1.jpg');
+    assert.equal(old.place, 'Tory Island, Irland');
+    const again = await wait(async () => (await photos('?lang=da')).find((p) => p.name === 'tory1.jpg' && p.loc && p.loc.country === 'Irland'));
+    assert.ok(again);
+    assert.equal(asked.length, 2);
     assert.equal((await c('GET', '/api/settings').then((r) => r.json())).captionDate, 'year');
 
     // an upload: the browser strips the GPS from the file and sends the position separately
@@ -1019,7 +1030,7 @@ test('caption place: off by default; when on, positions are rounded, looked up o
     assert.equal(up.status, 201);
     const uploaded = await wait(async () => (await photos('?lang=da')).find((p) => p.source === 'upload' && p.place));
     assert.equal(uploaded.place, 'Tory Island, Irland');
-    assert.equal(asked.length, 1); // cached
+    assert.equal(asked.length, 2); // cached: no new lookup for the upload
     assert.equal((await c('PUT', '/api/upload?name=ingen&lat=999&lon=1', Buffer.concat([JPEG, Buffer.from('upload-2')]))).status, 201);
     const none = (await photos('?lang=da')).find((p) => p.source === 'upload' && p.name.includes('ingen'));
     assert.equal(none.place, undefined); // an impossible position is ignored

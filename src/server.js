@@ -443,16 +443,17 @@ function createApp(opts = {}) {
       const caps = new Map(db.prepare('SELECT id, city, country, year FROM photo_caption').all().map((r) => [r.id, r]));
       const toLookUp = [];
       const out = lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => {
-        const g = wantPlace ? dates.geoOf(x) : null;
-        const place = g ? places.nameFor(g.lat, g.lon, placeLang) : null;
-        if (g && !place) toLookUp.push(g);
+        const g = dates.geoOf(x); // a photo has a GPS position (only the fact is sent to the page, never the position)
+        const hit = g && wantPlace ? places.nameFor(g.lat, g.lon, placeLang) : null;
+        if (g && wantPlace && (!hit || hit.stale)) toLookUp.push(g);
         return {
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
           rot: meta.get(x.id)?.rotation || 0,
           react: meta.get(x.id)?.reaction || null,
-          ...(place ? { place } : {}),
+          ...(g ? { gps: true } : {}),
+          ...(hit ? { place: hit.name, loc: { city: hit.city, country: hit.country } } : {}),
           ...(caps.has(x.id) ? { cap: { city: caps.get(x.id).city, country: caps.get(x.id).country, year: caps.get(x.id).year } } : {}),
         };
       });

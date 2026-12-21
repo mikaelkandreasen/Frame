@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0] - 2026-12-21
+
+### Changed
+- **The caption form is filled in from the photo.** When a photo has no typed caption, *Caption* in the gallery starts with the city and
+  country found from its GPS position and the year it was taken, so you only correct what is wrong. A note says where the values come
+  from, or why there are none (no GPS position; no place name yet because "show where the photo was taken" is off).
+- Place names are kept as city and country (migration 9). Names looked up before are shown as before and looked up once more in the
+  background. `/api/photos` now says that a photo has a GPS position (`gps`), never the position itself.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added
