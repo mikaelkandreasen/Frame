@@ -262,3 +262,26 @@ body.cal-open .controls, body.cal-open .overlay { display: none; }
 
 /* theme button in the header */
 header.top .theme { min-width: 6.5rem; }
+
+/* captions list */
+.cap-tools { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: flex-end; margin: .8rem 0; }
+.cap-tools label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
+.cap-tools .check { flex-direction: row; align-items: center; gap: .5rem; }
+.cap-apply { padding: .7rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cap-apply input[type=number] { width: 6rem; }
+.cap-wrap { overflow-x: auto; }
+.captable { width: 100%; border-collapse: collapse; }
+.captable th { text-align: left; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); padding: .4rem .5rem; border-bottom: 1px solid var(--rule); }
+.captable td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.captable input[type=text] { width: 100%; min-width: 9rem; }
+.captable input[type=number] { width: 5.5rem; }
+.cap-photo { display: flex; gap: .7rem; align-items: center; min-width: 14rem; }
+.cap-photo img { width: 72px; height: 54px; object-fit: cover; object-position: 50% 0; border-radius: var(--radius); background: var(--band); flex: none; }
+.cap-photo span { display: flex; flex-direction: column; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
+.captable tr.auto input[type=text], .captable tr.auto input[type=number] { color: var(--muted); font-style: italic; }
+.captable tr.dirty td { background: var(--band); }
+.cap-down { padding: .2rem .6rem; }
+.cap-save { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .7rem 1rem; background: var(--head); color: var(--stone); border-top: 1px solid var(--navy-line); }
+.cap-save[hidden] { display: none; }
+.cap-save button { background: transparent; color: var(--stone); border-color: var(--navy-line); }
+.cap-save button.primary { background: var(--gold); color: var(--navy); border-color: var(--gold); }

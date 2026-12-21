@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SAEM Frame</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header id="top" class="top"></header>
+  <main class="wide">
+    <h1 data-i18n="captions.title">Captions</h1>
+    <p class="muted" data-i18n="captions.intro"></p>
+    <div class="cap-tools">
+      <label><span data-i18n="captions.sort">Sort by</span>
+        <select id="sort">
+          <option value="added-desc" data-i18n="captions.sort_added_desc"></option>
+          <option value="added-asc" data-i18n="captions.sort_added_asc"></option>
+          <option value="taken-desc" data-i18n="captions.sort_taken_desc"></option>
+          <option value="taken-asc" data-i18n="captions.sort_taken_asc"></option>
+          <option value="name" data-i18n="captions.sort_name"></option>
+        </select></label>
+      <label><span data-i18n="captions.hide">Hide photos that have</span>
+        <select id="hide">
+          <option value="none" data-i18n="captions.hide_none"></option>
+          <option value="typed" data-i18n="captions.hide_typed"></option>
+          <option value="any" data-i18n="captions.hide_any"></option>
+        </select></label>
+      <label><span data-i18n="captions.folder">Folder</span><select id="folder"></select></label>
+    </div>
+    <div class="cap-tools cap-apply">
+      <label class="check"><input type="checkbox" id="selall"><span id="selalltext"></span></label>
+      <label><span data-i18n="captions.col_city">City</span><input id="fcity" type="text" maxlength="60" autocomplete="off"></label>
+      <label><span data-i18n="captions.col_country">Country</span><input id="fcountry" type="text" maxlength="60" autocomplete="off"></label>
+      <label><span data-i18n="captions.col_year">Year</span><input id="fyear" type="number" min="1800" max="2100" inputmode="numeric"></label>
+      <button type="button" id="apply" data-i18n="captions.apply" disabled>Apply to selected</button>
+      <small class="muted" data-i18n="captions.apply_help"></small>
+    </div>
+    <p class="muted" id="count"></p>
+    <div class="cap-wrap">
+      <table class="captable">
+        <thead><tr><th></th><th data-i18n="captions.col_photo">Photo</th><th data-i18n="captions.col_city">City</th><th data-i18n="captions.col_country">Country</th><th data-i18n="captions.col_year">Year</th><th></th></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    <p><button type="button" id="more" data-i18n="captions.more" hidden>Show more</button></p>
+    <p class="muted" id="none" data-i18n="captions.empty" hidden></p>
+  </main>
+  <div class="cap-save" id="savebar" hidden>
+    <span id="changed"></span>
+    <span class="row">
+      <button type="button" id="discard" data-i18n="captions.discard">Discard changes</button>
+      <button type="button" class="primary" id="save" data-i18n="captions.save">Save changes</button>
+    </span>
+  </div>
+  <script src="/assets/common.js"></script>
+  <script src="/assets/captions.js"></script>
+</body>
+</html>

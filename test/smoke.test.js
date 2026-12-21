@@ -1144,3 +1144,29 @@ test('typed caption: city, country and year per photo or a list of photos, in th
     assert.equal(a.db.prepare('SELECT COUNT(*) n FROM photo_caption').get().n, 0);
   } finally { await a.close(); }
 });
+
+test('captions page: for owner and family only; photos carry the date they were added', async () => {
+  const dataDir = path.join(tmp, 'cl-data');
+  const libDir = path.join(tmp, 'cl-lib');
+  fs.mkdirSync(libDir, { recursive: true });
+  fs.writeFileSync(path.join(libDir, 'old.jpg'), Buffer.concat([JPEG, Buffer.from('old')]));
+  const old = new Date('2020-05-05T10:00:00Z');
+  fs.utimesSync(path.join(libDir, 'old.jpg'), old, old);
+  const a = createApp({ port: 0, dataDir, libraryDir: libDir, password: OWNER_PW, heicConverter: 'none' });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  try {
+    const ck = (await login('owner', OWNER_PW, url)).cookie;
+    const page = await fetch(`${url}/captions`, { headers: { cookie: ck }, redirect: 'manual' });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /captions\.js/);
+    assert.equal((await fetch(`${url}/captions`, { redirect: 'manual' })).status, 302); // not signed in: to the login
+    const before = Date.now();
+    assert.equal((await fetch(`${url}/api/upload?name=ny&taken=1500000000000`, { method: 'PUT', headers: { cookie: ck }, body: Buffer.concat([JPEG, Buffer.from('new')]) })).status, 201);
+    const photos = (await (await fetch(`${url}/api/photos`, { headers: { cookie: ck } })).json()).photos;
+    const lib = photos.find((p) => p.source === 'library');
+    const up = photos.find((p) => p.source === 'upload');
+    assert.equal(lib.added, old.getTime()); // a synced file: its modified date
+    assert.ok(up.added >= before && up.added <= Date.now()); // an upload: when it was uploaded, not the date it was taken
+    assert.equal(up.date, 1500000000000);
+  } finally { await a.close(); }
+});

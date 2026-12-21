@@ -122,6 +122,7 @@
       h('nav', {},
         h('a', { href: '/' }, t('nav.frame')),
         u.role !== 'viewer' ? h('a', { href: '/gallery', 'aria-current': active === 'gallery' ? 'page' : false }, t('nav.gallery')) : null,
+        u.role !== 'viewer' ? h('a', { href: '/captions', 'aria-current': active === 'captions' ? 'page' : false }, t('nav.captions')) : null,
         u.role !== 'viewer' ? h('a', { href: '/admin', 'aria-current': active === 'admin' ? 'page' : false }, admin ? t('nav.admin') : t('nav.upload')) : null),
       h('span', { class: 'who' }, `${u.name} · ${t(`role.${u.role}`)}`),
       sel,

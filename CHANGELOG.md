@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.0] - 2026-12-21
+
+### Added
+- **Caption list** (`/captions`): all photos with city, country and year in one editable list. Sort by date added, date taken or folder
+  and name; hide photos that have a typed caption or a GPS place; limit to one folder. Copy a row into the next with **↓** or Ctrl+D,
+  tick rows (shift+click for a range) and apply one text to all of them, and save all changes in one go. Grey values are what Frame found
+  in the photo and are saved only if you change them.
+- `/api/photos` has `added`: the upload time of a phone photo, the file's modified date of a synced photo.
+
 ## [0.13.0] - 2026-12-21
 
 ### Changed

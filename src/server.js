@@ -407,7 +407,7 @@ function createApp(opts = {}) {
     // ---- everything below needs a login
     const sess = auth.session(req.headers.cookie);
     const me = sess?.user;
-    const PAGES = { '/': ['frame.html', ALL], '/admin': ['admin.html', MEDIA], '/gallery': ['gallery.html', MEDIA] };
+    const PAGES = { '/': ['frame.html', ALL], '/admin': ['admin.html', MEDIA], '/gallery': ['gallery.html', MEDIA], '/captions': ['captions.html', MEDIA] };
     if (m === 'GET' && PAGES[p]) {
       if (!me) { res.writeHead(302, { Location: '/login' }); return res.end(); }
       if (!PAGES[p][1].includes(me.role)) { res.writeHead(302, { Location: '/' }); return res.end(); }
@@ -432,6 +432,7 @@ function createApp(opts = {}) {
       dates.enrich().catch(() => {});
       warmHeic();
       const by = new Map(db.prepare('SELECT file, user_name FROM uploads').all().map((r) => [r.file, r.user_name]));
+      const addedAt = new Map(db.prepare('SELECT file, at FROM uploads').all().map((r) => [r.file, r.at]));
       // The slideshow asks with ?frame=1 and then only gets the photos selected for this frame account (see album.js).
       const frameUser = url.searchParams.get('frame') ? auth.getUser(me.id) : null;
       const album = frameUser?.album || null;
@@ -448,6 +449,8 @@ function createApp(opts = {}) {
         if (g && wantPlace && (!hit || hit.stale)) toLookUp.push(g);
         return {
           id: x.id, name: x.name, folder: x.folder, mtime: x.mtime, date: dates.dateOf(x), source: x.source,
+          // when it was added: the upload time of a phone photo, else the file's modified date (a synced cloud file keeps its date)
+          added: x.source === 'upload' ? addedAt.get(x.name) || x.mtime : x.mtime,
           by: x.source === 'upload' ? by.get(x.name) || null : null,
           fav: favs.has(x.id),
           rot: meta.get(x.id)?.rotation || 0,
