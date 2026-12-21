@@ -81,16 +81,21 @@
     return pr;
   }
 
-  function caption(p) {
-    const el = $('caption');
-    if (!settings.showCaption) { el.hidden = true; return; }
-    // a caption typed in by hand wins; else the place from the GPS position (if the owner wants it); else the folder name
+  // "Place · date" of a photo: a caption typed in by hand wins; else the place from the GPS position (if the owner wants it); else the folder name
+  function captionText(p) {
     const c = p.cap || {};
     const typed = [c.city, c.country].filter(Boolean).join(', ');
     const where = typed || (settings.captionPlace && p.place) || p.folder.split('/').pop();
     const fmt = settings.captionDate === 'year' ? { year: 'numeric' } : settings.captionDate === 'day' ? { day: 'numeric', month: 'long', year: 'numeric' } : { month: 'long', year: 'numeric' };
     const date = c.year ? String(c.year) : new Date(p.date).toLocaleDateString(FR.lang, fmt);
-    el.textContent = where ? `${where} · ${date}` : date;
+    return where ? `${where} \u00b7 ${date}` : date;
+  }
+
+  // one caption at the bottom of the screen; in a collage every photo has its own caption in its tile instead
+  function caption(p) {
+    const el = $('caption');
+    if (!settings.showCaption || isCollage()) { el.hidden = true; return; }
+    el.textContent = captionText(p);
     el.hidden = false;
   }
 
@@ -134,16 +139,38 @@
     im.style.cssText = `inset:auto;left:50%;top:50%;width:${swap ? h : w}px;height:${swap ? w : h}px;transform:translate(-50%,-50%) rotate(${rot}deg)`;
   }
 
+  // the caption of the photo in a tile: it fades in and out together with the photo
+  const tileCaption = (p) => {
+    if (!settings.showCaption) return null;
+    const c = document.createElement('div');
+    c.className = 'tcap';
+    c.textContent = captionText(p);
+    return c;
+  };
+  function updateTileCaps() {
+    if (!col) return;
+    for (const tile of col.tiles) {
+      if (!tile.photo) continue;
+      if (!settings.showCaption) { tile.capEl?.remove(); tile.capEl = null; continue; }
+      if (!tile.capEl) { tile.capEl = tileCaption(tile.photo); tile.el.append(tile.capEl); requestAnimationFrame(() => tile.capEl.classList.add('show')); }
+      else tile.capEl.textContent = captionText(tile.photo);
+    }
+  }
+
   function setTile(tile, p, im) {
     im.alt = '';
     rotateImg(tile, im, p.rot || 0);
+    const cap = tileCaption(p);
     tile.el.append(im);
+    if (cap) tile.el.append(cap);
     requestAnimationFrame(() => {
       im.classList.add('show');
-      for (const old of tile.el.querySelectorAll('img')) if (old !== im) old.classList.remove('show');
-      setTimeout(() => { for (const old of tile.el.querySelectorAll('img')) if (old !== im) old.remove(); }, 1500);
+      cap?.classList.add('show');
+      for (const old of tile.el.querySelectorAll('img, .tcap')) if (old !== im && old !== cap) old.classList.remove('show');
+      setTimeout(() => { for (const old of tile.el.querySelectorAll('img, .tcap')) if (old !== im && old !== cap) old.remove(); }, 1500);
     });
     tile.photo = p;
+    tile.capEl = cap;
   }
 
   async function showCollage(dir) {
@@ -329,11 +356,19 @@
     const own = d.view || { mode: 'default', group: 'day' };
     view = own.mode === 'default' ? { mode: settings.display || 'single', group: settings.collageGroup || 'day' } : own;
     applySettings();
-    const sig = `${d.photos.length}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}:${d.photos.reduce((s, p) => s + (p.rot || 0) / 90 + (p.react ? p.react.length : 0), 0)}`;
+    // captions typed in by hand and place names found later are part of the list too: without them the frame would keep showing the old text
+    const textSig = d.photos.reduce((h, p) => (p.cap || p.place ? [...JSON.stringify([p.id, p.cap, p.place])].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, (h * 17) | 0) : h), 0);
+    const sig = `${d.photos.length}:${textSig}:${d.photos.reduce((m, p) => Math.max(m, p.mtime, p.date), 0)}:${d.photos.reduce((s, p) => s + (p.date % 1000), 0)}:${d.photos.filter((p) => p.fav).length}:${d.photos.reduce((s, p) => s + (p.rot || 0) / 90 + (p.react ? p.react.length : 0), 0)}`;
     if (sig !== listSig || prevOrder !== settings.order || prevOtd !== `${settings.onThisDay}${settings.favorites}`) {
       photos = d.photos;
       listSig = sig;
       buildOrder(shown?.id);
+      // what is on screen now gets the new data (a caption typed in a moment ago) at once
+      const fresh = new Map(photos.map((p) => [p.id, p]));
+      if (shown && fresh.has(shown.id)) shown = fresh.get(shown.id);
+      if (col) for (const t2 of col.tiles) if (t2.photo && fresh.has(t2.photo.id)) t2.photo = fresh.get(t2.photo.id);
+      if (started && shown) caption(current());
+      updateTileCaps();
     }
     $('empty').hidden = photos.length > 0;
     const modeChanged = applyMode();

@@ -148,6 +148,10 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .tile { position: absolute; overflow: hidden; padding: .35vmin; box-sizing: border-box; }
 .frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: contain; object-position: 50% 50%; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; } /* collage: the whole photo, in the middle of its tile */
 .frame .tile img.show { opacity: 1; }
+/* collage: the caption of each photo, readable on a small screen too: at least 11px, two lines, on a dark label */
+.frame .tcap { position: absolute; z-index: 1; left: 1vmin; bottom: 1vmin; max-width: calc(100% - 2vmin); padding: .2em .55em; font-size: clamp(11px, 2.1vmin, 24px); line-height: 1.3; color: var(--stone); background: rgba(11,31,58,.66); border-radius: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; pointer-events: none; }
+.frame .tcap.show { opacity: 1; }
+.frame.tr-none .tcap { transition: none; }
 .frame .tile.sel::after { content: ''; position: absolute; inset: .35vmin; border: .5vmin solid var(--gold); border-radius: .4vmin; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .frame.show-ui.mode-collage .tile.sel::after { opacity: 1; }
 .frame .controls { flex-wrap: wrap; }

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.15.0] - 2026-12-21
+
+### Added
+- **A caption on every photo in the collage.** Each tile shows its own "Place · date" (your typed caption, else the GPS place, else the
+  folder name) on a small dark label in the bottom left corner, at least 11 px and up to two lines, so it can be read on a small frame too.
+  It fades in and out with the photo. The single caption at the bottom is used when one photo is shown at a time.
+
+### Fixed
+- **A caption typed in by hand (and place names found later) did not appear on the frame** until the page was reloaded: the frame
+  compared its photo list without the captions. It now notices changes at the next refresh (once a minute) and updates what is on screen.
+
 ## [0.14.1] - 2026-12-21
 
 ### Changed
