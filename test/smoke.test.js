@@ -1170,3 +1170,9 @@ test('captions page: for owner and family only; photos carry the date they were 
     assert.equal(up.date, 1500000000000);
   } finally { await a.close(); }
 });
+
+test('VERSION file matches package.json', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..');
+  assert.equal(fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim(), require('../package.json').version);
+});

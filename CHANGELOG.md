@@ -8,6 +8,12 @@
 - **New setting "Caption: show on a dark label"** (off by default): the caption is plain text, or sits on a dark label. Applies to the
   single-photo caption and to the collage tiles.
 
+### Repository
+- Complete repository layout: `VERSION`, `BACKLOG.md`, `CLAUDE.md`, `docs/`, `.gitattributes`, `scripts/package.sh` (builds the complete zip
+  with `.git`), `scripts/release.sh`, `scripts/check-docker.py`.
+- The workflow is now `release.yml`: it runs on every push to `main`, tests, builds the image (tags `X.Y.Z`, `sha-...`, `latest`) and creates
+  the tag and GitHub Release itself, so it no longer depends on GitHub Desktop pushing tags. Weekly rebuild kept.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added
