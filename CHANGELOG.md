@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.1] - 2026-12-21
+
+### Changed
+- **Photo captions are set in SAEM Hand**, both the caption at the bottom of a single photo and the labels in the collage. The letters are
+  larger than before (at least 16 px in a collage tile, 18 px for a single photo) because the handwriting is thin at small sizes.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added

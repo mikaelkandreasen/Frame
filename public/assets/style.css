@@ -148,8 +148,8 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .tile { position: absolute; overflow: hidden; padding: .35vmin; box-sizing: border-box; }
 .frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: contain; object-position: 50% 50%; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; } /* collage: the whole photo, in the middle of its tile */
 .frame .tile img.show { opacity: 1; }
-/* collage: the caption of each photo, readable on a small screen too: at least 11px, two lines, on a dark label */
-.frame .tcap { position: absolute; z-index: 1; left: 1vmin; bottom: 1vmin; max-width: calc(100% - 2vmin); padding: .2em .55em; font-size: clamp(11px, 2.1vmin, 24px); line-height: 1.3; color: var(--stone); background: rgba(11,31,58,.66); border-radius: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; pointer-events: none; }
+/* collage: the caption of each photo, readable on a small screen too: at least 16px, two lines, on a dark label, set in SAEM Hand */
+.frame .tcap { position: absolute; z-index: 1; left: 1vmin; bottom: 1vmin; max-width: calc(100% - 2vmin); padding: .2em .55em; font-family: 'SAEM Hand', 'SAEM Normal', Georgia, serif; font-weight: 400; font-style: normal; font-size: clamp(16px, 3.1vmin, 36px); line-height: 1.2; letter-spacing: .02em; color: var(--stone); background: rgba(11,31,58,.66); border-radius: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; pointer-events: none; }
 .frame .tcap.show { opacity: 1; }
 .frame.tr-none .tcap { transition: none; }
 .frame .tile.sel::after { content: ''; position: absolute; inset: .35vmin; border: .5vmin solid var(--gold); border-radius: .4vmin; pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -165,7 +165,7 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame.tr-none .cset, .frame.tr-none .tile img { transition: none; }
 .frame .overlay { position: fixed; z-index: 4; text-shadow: 0 1px 12px rgba(0,0,0,.9); pointer-events: none; }
 .frame .clock { left: 2.2vmin; bottom: 2vmin; font-family: var(--font-head); font-size: 5vmin; letter-spacing: .02em; }
-.frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-size: 2.6vmin; letter-spacing: .03em; color: var(--stone); text-align: right; }
+.frame .caption { right: 2.2vmin; bottom: 2.4vmin; font-family: 'SAEM Hand', 'SAEM Normal', Georgia, serif; font-weight: 400; font-style: normal; font-size: clamp(18px, 4vmin, 44px); letter-spacing: .02em; color: var(--stone); text-align: right; }
 .frame .night { position: fixed; inset: 0; background: #000; z-index: 8; display: none; }
 .frame.is-night .night { display: block; }
 .frame .controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; justify-content: center; gap: .6rem; padding: 1rem 1rem 1.4rem; background: rgba(11,31,58,.92); border-top: 1px solid var(--navy-line); opacity: 0; pointer-events: none; transition: opacity .25s; }
