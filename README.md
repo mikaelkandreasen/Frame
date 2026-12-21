@@ -80,7 +80,7 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
   account follows that by default; in the *Photos* panel of the account its *Display* can be set to its own choice. The collage is made of photos from the **same day**, the **same folder** or **random**
   ones; a day or folder with only one photo is topped up with the next photos. The layout (two or three side by side, one
   large and two small, 2x2, 2x3 ...) is chosen from the orientation of the photos and the screen, so portrait photos stand
-  upright next to each other and are cropped as little as possible. Every *seconds per photo* one photo is replaced
+  upright next to each other, each one whole and centred in its tile. Every *seconds per photo* one photo is replaced
   (with a fade), after all have changed once a new collage appears. Previous/next, favourites, "on this day", pause, the
   calendar and the black screen at night work as before. *Fit* "Contain" shows whole photos in the cells.
 - **Calendar.** Swipe up on the frame (or press `C`, or the calendar button) to see the month and the next days. Add calendars

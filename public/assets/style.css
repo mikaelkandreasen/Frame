@@ -146,9 +146,8 @@ body.frame { background: #000; color: var(--stone); height: 100dvh; overflow: hi
 .frame .cset { position: absolute; inset: 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; }
 .frame .cset.show { opacity: 1; }
 .frame .tile { position: absolute; overflow: hidden; padding: .35vmin; box-sizing: border-box; }
-.frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; }
+.frame .tile img { position: absolute; inset: .35vmin; width: calc(100% - .7vmin); height: calc(100% - .7vmin); object-fit: contain; object-position: 50% 50%; opacity: 0; transition: opacity var(--tdur, 1.2s) ease; border-radius: .4vmin; } /* collage: the whole photo, in the middle of its tile */
 .frame .tile img.show { opacity: 1; }
-.frame.fit-contain .tile img { object-fit: contain; object-position: 50% 50%; }
 .frame .tile.sel::after { content: ''; position: absolute; inset: .35vmin; border: .5vmin solid var(--gold); border-radius: .4vmin; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .frame.show-ui.mode-collage .tile.sel::after { opacity: 1; }
 .frame .controls { flex-wrap: wrap; }

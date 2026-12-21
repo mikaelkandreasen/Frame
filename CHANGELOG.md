@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1] - 2026-12-21
+
+### Changed
+- **Collage: the whole photo, centred in its tile.** Photos are no longer cropped in the collage; each one sits in the middle of its
+  tile, with empty space at the sides or above and below if the shape differs. This replaces the top-anchored crop for collage tiles
+  (single photos with the "fill" fit are still anchored at the top). The collage asks for slightly smaller copies as nothing is cropped.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

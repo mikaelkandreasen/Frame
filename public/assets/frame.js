@@ -154,9 +154,9 @@
       pos = ((pos < 0 ? -dir : pos) + dir * step + order.length * 8) % order.length;
       if (pos < step && dir > 0 && settings.order === 'shuffle' && order.length > 1) order = makeOrder();
       const batch = P.pickBatch(order, pos, view.group);
-      // the layout is not known before the photos are loaded: ask for the size a typical tile needs (a photo is cropped to fill
-      // its tile, so it needs a bit more than the tile's long side)
-      const w = Math.round(Math.max(innerWidth, innerHeight) * DPR * Math.min(1, 1.5 / Math.sqrt(batch.photos.length)));
+      // the layout is not known before the photos are loaded: ask for the size a typical tile needs (the whole photo is shown
+      // inside its tile, so its long side is at most the tile's long side)
+      const w = Math.round(Math.max(innerWidth, innerHeight) * DPR * Math.min(1, 1.2 / Math.sqrt(batch.photos.length)));
       const loaded = await Promise.allSettled(batch.photos.map((p) => loadImg(p, w)));
       const ok = batch.photos.map((p, i) => ({ p, im: loaded[i].value })).filter((x) => x.im);
       if (!ok.length) continue;
@@ -198,7 +198,7 @@
     const idx = col.queue[col.replaced];
     const p = P.pickReplacement(order, col.tiles.map((t2) => t2.photo), view.group, col.key, Math.floor(Math.random() * order.length));
     if (!p) return showCollage(1);
-    try { setTile(col.tiles[idx], p, await loadImg(p, Math.round(Math.max(col.tiles[idx].el.clientWidth, col.tiles[idx].el.clientHeight) * DPR * 1.8))); col.replaced++; } catch { col.replaced++; }
+    try { setTile(col.tiles[idx], p, await loadImg(p, Math.round(Math.max(col.tiles[idx].el.clientWidth, col.tiles[idx].el.clientHeight) * DPR))); col.replaced++; } catch { col.replaced++; }
     if (idx === col.sel) caption(p);
     updateReact();
     schedule();
