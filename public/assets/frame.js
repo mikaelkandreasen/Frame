@@ -84,10 +84,12 @@
   function caption(p) {
     const el = $('caption');
     if (!settings.showCaption) { el.hidden = true; return; }
-    // the place the photo was taken, if the owner wants it and the photo has a GPS position; else the folder name
-    const where = (settings.captionPlace && p.place) || p.folder.split('/').pop();
+    // a caption typed in by hand wins; else the place from the GPS position (if the owner wants it); else the folder name
+    const c = p.cap || {};
+    const typed = [c.city, c.country].filter(Boolean).join(', ');
+    const where = typed || (settings.captionPlace && p.place) || p.folder.split('/').pop();
     const fmt = settings.captionDate === 'year' ? { year: 'numeric' } : settings.captionDate === 'day' ? { day: 'numeric', month: 'long', year: 'numeric' } : { month: 'long', year: 'numeric' };
-    const date = new Date(p.date).toLocaleDateString(FR.lang, fmt);
+    const date = c.year ? String(c.year) : new Date(p.date).toLocaleDateString(FR.lang, fmt);
     el.textContent = where ? `${where} · ${date}` : date;
     el.hidden = false;
   }

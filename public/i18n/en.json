@@ -254,5 +254,17 @@
   "admin.caption_date": "Caption: date",
   "admin.caption_date.year": "Year",
   "admin.caption_date.month": "Month and year",
-  "admin.caption_date.day": "Day, month and year"
+  "admin.caption_date.day": "Day, month and year",
+  "gallery.caption": "Caption",
+  "gallery.city": "City",
+  "gallery.country": "Country",
+  "gallery.year": "Year",
+  "gallery.caption_save": "Save",
+  "gallery.caption_clear": "Remove caption",
+  "gallery.caption_cancel": "Cancel",
+  "gallery.caption_all": "Use for all {n} photos in the folder \"{folder}\"",
+  "gallery.caption_all_confirm": "Set this caption on {n} photos?",
+  "gallery.caption_help": "Shown on the frame instead of the GPS place or folder name. It is saved in Frame, the photo file is not changed.",
+  "error.invalid_year": "The year must be between 1800 and 2100.",
+  "error.invalid_caption": "The caption is not valid."
 }

@@ -24,12 +24,25 @@
   </main>
   <div class="lightbox" id="lb" hidden>
     <img id="lbimg" alt="">
+    <form class="lb-cap" id="lbcap" hidden>
+      <label><span data-i18n="gallery.city">City</span><input id="capcity" type="text" maxlength="60" autocomplete="off"></label>
+      <label><span data-i18n="gallery.country">Country</span><input id="capcountry" type="text" maxlength="60" autocomplete="off"></label>
+      <label><span data-i18n="gallery.year">Year</span><input id="capyear" type="number" min="1800" max="2100" inputmode="numeric"></label>
+      <label class="check" id="caprow" hidden><input type="checkbox" id="capall"><span id="capalltext"></span></label>
+      <span class="row">
+        <button type="submit" class="primary" data-i18n="gallery.caption_save">Save</button>
+        <button type="button" id="capclear" data-i18n="gallery.caption_clear">Remove caption</button>
+        <button type="button" id="capcancel" data-i18n="gallery.caption_cancel">Cancel</button>
+      </span>
+      <small class="muted" id="caphelp" data-i18n="gallery.caption_help"></small>
+    </form>
     <div class="lb-bar">
       <span id="lbinfo"></span>
       <span class="row">
         <button type="button" id="lbprev" aria-label="Previous">&#8249;</button>
         <button type="button" id="lbnext" aria-label="Next">&#8250;</button>
         <button type="button" id="lbfav" aria-pressed="false" hidden>&#9734;</button>
+        <button type="button" id="lbedit" data-i18n="gallery.caption" hidden>Caption</button>
         <button type="button" class="danger" id="lbdel" data-i18n="admin.delete" hidden>Delete</button>
         <button type="button" id="lbclose" data-i18n="gallery.close">Close</button>
       </span>

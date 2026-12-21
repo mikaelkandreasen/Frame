@@ -254,5 +254,17 @@
   "admin.caption_date": "Billedtekst: dato",
   "admin.caption_date.year": "År",
   "admin.caption_date.month": "Måned og år",
-  "admin.caption_date.day": "Dag, måned og år"
+  "admin.caption_date.day": "Dag, måned og år",
+  "gallery.caption": "Billedtekst",
+  "gallery.city": "By",
+  "gallery.country": "Land",
+  "gallery.year": "År",
+  "gallery.caption_save": "Gem",
+  "gallery.caption_clear": "Fjern billedtekst",
+  "gallery.caption_cancel": "Annuller",
+  "gallery.caption_all": "Brug til alle {n} billeder i mappen \"{folder}\"",
+  "gallery.caption_all_confirm": "Sæt denne billedtekst på {n} billeder?",
+  "gallery.caption_help": "Vises på rammen i stedet for GPS-stedet eller mappenavnet. Gemmes i Frame, selve billedfilen ændres ikke.",
+  "error.invalid_year": "Året skal være mellem 1800 og 2100.",
+  "error.invalid_caption": "Billedteksten er ikke gyldig."
 }

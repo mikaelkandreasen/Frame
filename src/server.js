@@ -440,6 +440,7 @@ function createApp(opts = {}) {
       const meta = new Map(db.prepare('SELECT id, rotation, reaction FROM photo_meta').all().map((r) => [r.id, r]));
       const placeLang = url.searchParams.get('lang') === 'da' ? 'da' : 'en';
       const wantPlace = !!settings.get().captionPlace;
+      const caps = new Map(db.prepare('SELECT id, city, country, year FROM photo_caption').all().map((r) => [r.id, r]));
       const toLookUp = [];
       const out = lib.all().filter((x) => (!hideSet || !hideSet.has(x.id)) && (!album || inAlbum(album, x))).map((x) => {
         const g = wantPlace ? dates.geoOf(x) : null;
@@ -452,6 +453,7 @@ function createApp(opts = {}) {
           rot: meta.get(x.id)?.rotation || 0,
           react: meta.get(x.id)?.reaction || null,
           ...(place ? { place } : {}),
+          ...(caps.has(x.id) ? { cap: { city: caps.get(x.id).city, country: caps.get(x.id).country, year: caps.get(x.id).year } } : {}),
         };
       });
       if (toLookUp.length) places.want(toLookUp, placeLang);
@@ -551,6 +553,37 @@ function createApp(opts = {}) {
       return U.sendJson(res, 200, { ok: true, rot: rotation, react: reaction });
     }
 
+    // A caption typed in by hand: city, country and year, for one photo or for a list of photos (a whole folder). It is kept in the
+    // database; the photo file is never changed (a cloud sync would overwrite it anyway). All three empty removes the caption.
+    if (m === 'PUT' && p === '/api/photo-caption') {
+      need(MEDIA);
+      const b = await parseBody(req);
+      const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(String).slice(0, 1000);
+      const text = (v) => {
+        if (v === undefined || v === null || v === '') return '';
+        if (typeof v !== 'string') throw U.httpError(400, 'invalid_caption');
+        return v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60);
+      };
+      const city = text(b.city);
+      const country = text(b.country);
+      let year = null;
+      if (b.year !== undefined && b.year !== null && b.year !== '') {
+        year = Number(b.year);
+        if (!Number.isInteger(year) || year < 1800 || year > 2100) throw U.httpError(400, 'invalid_year');
+      }
+      const known = ids.filter((id) => lib.resolve(id));
+      if (!known.length) throw U.httpError(404, 'not_found');
+      const put = db.prepare('INSERT OR REPLACE INTO photo_caption (id, city, country, year, by, at) VALUES (?, ?, ?, ?, ?, ?)');
+      const del = db.prepare('DELETE FROM photo_caption WHERE id = ?');
+      db.exec('BEGIN');
+      try {
+        for (const id of known) { if (!city && !country && year === null) del.run(id); else put.run(id, city, country, year, me.name, Date.now()); }
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      audit(me, 'photo_caption', `${known.length} photo${known.length === 1 ? '' : 's'}`, ip);
+      return U.sendJson(res, 200, { ok: true, changed: known.length });
+    }
+
     if (m === 'PUT' && p === '/api/favorite') {
       need(MEDIA);
       const b = await parseBody(req);
@@ -582,6 +615,7 @@ function createApp(opts = {}) {
       db.prepare('DELETE FROM upload_geo WHERE file = ?').run(file);
       db.prepare('DELETE FROM favorites WHERE id = ?').run(id);
       db.prepare('DELETE FROM photo_meta WHERE id = ?').run(id);
+      db.prepare('DELETE FROM photo_caption WHERE id = ?').run(id);
       lib.invalidate();
       audit(me, 'delete_photo', file, ip);
       return U.sendJson(res, 200, { ok: true });
@@ -606,6 +640,7 @@ function createApp(opts = {}) {
       db.prepare('DELETE FROM upload_geo').run();
       db.prepare("DELETE FROM favorites WHERE id LIKE 'upload~%'").run();
       db.prepare("DELETE FROM photo_meta WHERE id LIKE 'upload~%'").run();
+      db.prepare("DELETE FROM photo_caption WHERE id LIKE 'upload~%'").run();
       lib.invalidate();
       audit(me, 'delete_all_uploads', `${deleted} photos`, ip);
       return U.sendJson(res, 200, { deleted });
@@ -735,6 +770,7 @@ function createApp(opts = {}) {
         db.prepare('DELETE FROM upload_geo WHERE file = ?').run(file);
         db.prepare('DELETE FROM favorites WHERE id = ?').run(d.upload.id);
         db.prepare('DELETE FROM photo_meta WHERE id = ?').run(d.upload.id);
+        db.prepare('DELETE FROM photo_caption WHERE id = ?').run(d.upload.id);
       }
       saveHashes();
       lib.invalidate();

@@ -1081,3 +1081,55 @@ test('collage photos: ?w= sends a scaled copy once and keeps it; no w, a huge w 
     assert.equal((await fetch(`${url}/photo/${bigId}?w=500`)).status, 401); // still behind the login
   } finally { await a.close(); }
 });
+
+test('typed caption: city, country and year per photo or a list of photos, in the database, never in the photo file', async () => {
+  const dataDir = path.join(tmp, 'cap-data');
+  const libDir = path.join(tmp, 'cap-lib');
+  fs.mkdirSync(path.join(libDir, 'Rejse'), { recursive: true });
+  for (const n of ['a', 'b']) fs.writeFileSync(path.join(libDir, 'Rejse', `${n}.jpg`), Buffer.concat([JPEG, Buffer.from(n)]));
+  const before = fs.readFileSync(path.join(libDir, 'Rejse', 'a.jpg'));
+  const a = createApp({ port: 0, dataDir, libraryDir: libDir, password: OWNER_PW, heicConverter: 'none' });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  try {
+    const ck = (await login('owner', OWNER_PW, url)).cookie;
+    const c = (m, p, b) => fetch(url + p, { method: m, headers: { cookie: ck, ...(b ? { 'Content-Type': 'application/json' } : {}) }, body: b ? JSON.stringify(b) : undefined });
+    const photos = async () => (await (await c('GET', '/api/photos')).json()).photos;
+    let list = await photos();
+    assert.equal(list.every((p) => p.cap === undefined), true);
+    const ids = list.map((p) => p.id);
+
+    assert.equal((await fetch(`${url}/api/photo-caption`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, city: 'X' }) })).status, 401);
+    // one photo
+    let r = await c('PUT', '/api/photo-caption', { id: ids[0], city: ' Dublin ', country: 'Irland<b>', year: '2026' });
+    assert.equal(r.status, 200);
+    list = await photos();
+    assert.deepEqual(list.find((p) => p.id === ids[0]).cap, { city: 'Dublin', country: 'Irlandb', year: 2026 }); // trimmed, the characters < and > removed
+    assert.equal(list.find((p) => p.id === ids[1]).cap, undefined);
+    // a whole folder at once, only a year
+    r = await c('PUT', '/api/photo-caption', { ids, year: 1999 });
+    assert.equal((await r.json()).changed, 2);
+    list = await photos();
+    assert.deepEqual(list.map((p) => p.cap), [{ city: '', country: '', year: 1999 }, { city: '', country: '', year: 1999 }]);
+    // bad input
+    assert.equal((await c('PUT', '/api/photo-caption', { id: ids[0], year: 1700 })).status, 400);
+    assert.equal((await c('PUT', '/api/photo-caption', { id: ids[0], year: 'abc' })).status, 400);
+    assert.equal((await c('PUT', '/api/photo-caption', { id: ids[0], city: 5 })).status, 400);
+    assert.equal((await c('PUT', '/api/photo-caption', { id: 'library~nope', city: 'X' })).status, 404);
+    assert.equal((await c('PUT', '/api/photo-caption', { id: ids[0], city: 'x'.repeat(200) }).then((x) => x.status)), 200);
+    assert.equal((await photos()).find((p) => p.id === ids[0]).cap.city.length, 60);
+    // empty removes it
+    await c('PUT', '/api/photo-caption', { ids, city: '', country: '', year: null });
+    assert.equal((await photos()).every((p) => p.cap === undefined), true);
+    assert.equal(a.db.prepare('SELECT COUNT(*) n FROM photo_caption').get().n, 0);
+    // the photo file is untouched
+    assert.deepEqual(fs.readFileSync(path.join(libDir, 'Rejse', 'a.jpg')), before);
+    // an uploaded photo takes its caption with it when it is deleted
+    const up = await fetch(`${url}/api/upload?name=hav&taken=1785000000000`, { method: 'PUT', headers: { cookie: ck }, body: Buffer.concat([JPEG, Buffer.from('up')]) });
+    assert.equal(up.status, 201);
+    const upId = (await photos()).find((p) => p.source === 'upload').id;
+    await c('PUT', '/api/photo-caption', { id: upId, city: 'Roskilde' });
+    assert.equal(a.db.prepare('SELECT COUNT(*) n FROM photo_caption').get().n, 1);
+    assert.equal((await c('DELETE', `/api/photos/${encodeURIComponent(upId)}`)).status, 200);
+    assert.equal(a.db.prepare('SELECT COUNT(*) n FROM photo_caption').get().n, 0);
+  } finally { await a.close(); }
+});

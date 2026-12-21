@@ -199,6 +199,15 @@ main.wide { max-width: 1280px; }
 .lb-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; color: var(--stone); font-size: .9rem; }
 .lb-bar button { background: rgba(11,31,58,.75); color: var(--stone); border-color: var(--navy-line); }
 .lb-bar button.danger { color: var(--warn-dark); }
+.lb-cap { position: absolute; left: 0; right: 0; bottom: 3.6rem; display: flex; gap: .6rem 1rem; flex-wrap: wrap; align-items: flex-end; padding: .8rem 1rem; background: rgba(11,31,58,.97); border-top: 1px solid var(--navy-line); color: var(--stone); }
+.lb-cap[hidden] { display: none; }
+.lb-cap label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; }
+.lb-cap input[type=text] { min-width: 12rem; }
+.lb-cap input[type=number] { width: 6rem; }
+.lb-cap .check { flex-direction: row; align-items: center; gap: .5rem; color: var(--stone); }
+.lb-cap small { flex-basis: 100%; }
+.lb-cap button { background: rgba(11,31,58,.75); color: var(--stone); border-color: var(--navy-line); }
+.lb-cap button.primary { background: var(--gold); color: var(--navy); border-color: var(--gold); }
 
 .who { font-size: .85rem; color: var(--gold); }
 td.actions { white-space: nowrap; text-align: right; }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0] - 2026-12-21
+
+### Added
+- **Typed caption: city, country and year.** Open a photo in the gallery and press *Caption* to add where and when it was taken, for one
+  photo or for all photos in the same folder. The frame shows "City, Country · Year" instead of the GPS place or the folder name.
+  Stored in the database (migration 8), the photo files are never changed. Allowed for owner, admin and family; removed with the photo.
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
