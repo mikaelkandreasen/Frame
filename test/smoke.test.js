@@ -1028,3 +1028,56 @@ test('caption place: off by default; when on, positions are rounded, looked up o
     assert.equal(a.db.prepare('SELECT COUNT(*) n FROM upload_geo').get().n, 0);
   } finally { await a.close(); }
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+function jpegSize(buf) { // width and height from the first SOF marker
+  let o = 2;
+  while (o < buf.length) {
+    if (buf[o] !== 0xff) return null;
+    const m = buf[o + 1];
+    const len = buf.readUInt16BE(o + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: buf.readUInt16BE(o + 5), w: buf.readUInt16BE(o + 7) };
+    o += 2 + len;
+  }
+  return null;
+}
+
+test('collage photos: ?w= sends a scaled copy once and keeps it; no w, a huge w or a tiny file sends the original', async () => {
+  const { createThumbs } = require('../src/thumbs');
+  assert.equal(createThumbs({ dir: path.join(tmp, 'th-none'), tool: 'none' }).available(), false);
+  const probe = createThumbs({ dir: path.join(tmp, 'th-probe') });
+  if (!probe.available()) return; // no ImageMagick on this machine: nothing to test
+  const dataDir = path.join(tmp, 'thumb-data');
+  const libDir = path.join(tmp, 'thumb-lib');
+  fs.mkdirSync(libDir, { recursive: true });
+  require('node:child_process').execFileSync(probe.name === 'magick' ? 'magick' : 'convert', ['-size', '3000x2000', 'xc:', '+noise', 'Random', '-quality', '90', path.join(libDir, 'big.jpg')]);
+  fs.writeFileSync(path.join(libDir, 'small.jpg'), JPEG);
+  const a = createApp({ port: 0, dataDir, libraryDir: libDir, password: OWNER_PW, heicConverter: 'none' });
+  const url = `http://127.0.0.1:${await a.listen()}`;
+  try {
+    const ck = (await login('owner', OWNER_PW, url)).cookie;
+    const get = (p) => fetch(url + p, { headers: { cookie: ck } });
+    const ids = (await (await get('/api/photos')).json()).photos;
+    const bigId = encodeURIComponent(ids.find((p) => p.name === 'big.jpg').id);
+    const smallId = encodeURIComponent(ids.find((p) => p.name === 'small.jpg').id);
+    const orig = Buffer.from(await (await get(`/photo/${bigId}`)).arrayBuffer());
+    assert.deepEqual(jpegSize(orig), { w: 3000, h: 2000 });
+    const r = await get(`/photo/${bigId}?w=500`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'image/jpeg');
+    const t = Buffer.from(await r.arrayBuffer());
+    assert.deepEqual(jpegSize(t), { w: 640, h: 427 }); // 500 is rounded up to the step 640, long side
+    assert.ok(t.length < orig.length / 5, `${t.length} vs ${orig.length}`);
+    const etag = r.headers.get('etag');
+    assert.equal((await fetch(`${url}/photo/${bigId}?w=500`, { headers: { cookie: ck, 'if-none-match': etag } })).status, 304);
+    assert.equal(fs.readdirSync(path.join(dataDir, 'thumbs')).filter((f) => f.endsWith('.jpg')).length, 1);
+    await get(`/photo/${bigId}?w=630`); // same step: the same copy
+    assert.equal(fs.readdirSync(path.join(dataDir, 'thumbs')).filter((f) => f.endsWith('.jpg')).length, 1);
+    assert.deepEqual(jpegSize(Buffer.from(await (await get(`/photo/${bigId}?w=1000`)).arrayBuffer())), { w: 1440, h: 960 });
+    // larger than the biggest step, junk, or no w: the original
+    for (const q of ['?w=99999', '?w=abc', '?w=-5', '']) assert.equal(Buffer.from(await (await get(`/photo/${bigId}${q}`)).arrayBuffer()).length, orig.length, q);
+    // a small file is not worth scaling
+    assert.equal(Buffer.from(await (await get(`/photo/${smallId}?w=400`)).arrayBuffer()).length, JPEG.length);
+    assert.equal((await fetch(`${url}/photo/${bigId}?w=500`)).status, 401); // still behind the login
+  } finally { await a.close(); }
+});

@@ -11,6 +11,7 @@ const { createLibrary } = require('./library');
 const { createDates } = require('./dates');
 const { createPlaces } = require('./places');
 const { createHeic } = require('./heic');
+const { createThumbs } = require('./thumbs');
 const { createCalendar } = require('./calendar');
 const { createThrottle } = require('./throttle');
 const { inAlbum, topFolder } = require('./album');
@@ -70,6 +71,9 @@ function createApp(opts = {}) {
   const settings = createSettings(cfg.dataDir);
   // HEIC (iPhone) photos are converted to JPEG by an external tool; without one they are left out of the library.
   const heic = createHeic({ dir: path.join(cfg.dataDir, 'heic'), converter: opts.heicConverter ?? process.env.HEIC_CONVERTER });
+  const thumbs = createThumbs({ dir: path.join(cfg.dataDir, 'thumbs'), tool: opts.imageResizer ?? process.env.IMAGE_RESIZER });
+  thumbs.prune();
+  setInterval(() => thumbs.prune(), 86400000).unref();
   const lib = createLibrary({ uploadsDir, libraryDir: cfg.libraryDir, extraExt: heic.available() ? ['.heic', '.heif'] : [] });
   const dates = createDates(db, lib, heic);
   // GEOCODER_URL: where positions are turned into place names (default OpenStreetMap Nominatim; empty = never look up)
@@ -210,21 +214,32 @@ function createApp(opts = {}) {
     sendFile(res, path.join(cfg.publicDir, dir, file), { 'Cache-Control': cache });
   }
 
-  async function servePhoto(req, res, id) {
+  // a cached file, with an ETag, sent in pieces
+  function sendCached(req, res, file, kind) {
+    const st = fs.statSync(file);
+    const tag = `"${kind}${st.size}-${Math.round(st.mtimeMs)}"`;
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); res.end(); return; }
+    res.writeHead(200, { ETag: tag, 'Cache-Control': 'private, max-age=604800', 'Content-Type': 'image/jpeg', 'Content-Length': st.size });
+    const rs = fs.createReadStream(file);
+    rs.on('error', () => res.destroy());
+    rs.pipe(res);
+  }
+
+  async function servePhoto(req, res, id, wParam) {
     const hit = lib.resolve(id);
     if (!hit) throw U.httpError(404, 'not_found');
-    if (isHeic(hit)) {
-      // served as the converted JPEG
-      const jpg = await heic.convertFile(hit.abs, heicKey(id, hit));
-      const st = fs.statSync(jpg);
-      const tag = `"h${st.size}-${Math.round(st.mtimeMs)}"`;
-      if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); res.end(); return; }
-      res.writeHead(200, { ETag: tag, 'Cache-Control': 'private, max-age=604800', 'Content-Type': 'image/jpeg', 'Content-Length': st.size });
-      const rs = fs.createReadStream(jpg);
-      rs.on('error', () => res.destroy());
-      rs.pipe(res);
-      return;
+    // converted copy of a HEIC photo (the original is then the converted JPEG)
+    const heicJpg = isHeic(hit) ? await heic.convertFile(hit.abs, heicKey(id, hit)) : null;
+    // ?w=<pixels>: the photo scaled down to the size it is shown in (collage tiles). Small files and photos that are
+    // already smaller are sent as they are, and if scaling fails the original is sent.
+    const w = thumbs.available() ? thumbs.snap(wParam) : null;
+    const src = heicJpg || hit.abs;
+    if (w && /\.(jpe?g|png|webp)$/i.test(src) && (heicJpg ? fs.statSync(heicJpg).size : hit.st.size) > 150 * 1024) {
+      try {
+        return sendCached(req, res, await thumbs.get(src, id, hit.st.size, Math.round(hit.st.mtimeMs), w), `t${w}-`);
+      } catch { /* send the original instead */ }
     }
+    if (heicJpg) return sendCached(req, res, heicJpg, 'h');
     const etag = `"${hit.st.size}-${Math.round(hit.st.mtimeMs)}"`;
     const base = { ETag: etag, 'Cache-Control': 'private, max-age=604800' };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, base); res.end(); return; }
@@ -410,7 +425,7 @@ function createApp(opts = {}) {
     }
 
     // ---- photos
-    if (m === 'GET' && p.startsWith('/photo/')) { need(ALL); return servePhoto(req, res, decodeURIComponent(p.slice(7))); }
+    if (m === 'GET' && p.startsWith('/photo/')) { need(ALL); return servePhoto(req, res, decodeURIComponent(p.slice(7)), url.searchParams.get('w')); }
 
     if (m === 'GET' && p === '/api/photos') {
       need(ALL);

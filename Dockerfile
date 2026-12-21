@@ -17,8 +17,9 @@ ARG GIT_SHA=dev
 ENV GIT_SHA=$GIT_SHA
 
 # libheif-tools: HEIC (iPhone) photos are converted to JPEG with heif-convert.
+# imagemagick: scaled copies of photos for the collage (see src/thumbs.js).
 # rclone: the sync service (scripts/sync.sh) copies cloud folders (Jottacloud, Google Drive, Dropbox, ...) to the server.
-RUN apk add --no-cache libheif-tools rclone
+RUN apk add --no-cache libheif-tools rclone imagemagick imagemagick-jpeg imagemagick-webp
 
 RUN mkdir -p /data /photos && chown -R node:node /data /app
 USER node

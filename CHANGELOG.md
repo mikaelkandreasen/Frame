@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0] - 2026-12-21
+
+### Added
+- **Collage photos are scaled to the size they are shown in.** The frame asks for each photo at the size of its tile (`/photo/<id>?w=`),
+  and the server sends a scaled JPEG, typically 200 to 500 KB instead of 3 to 8 MB. A copy is made once per photo and size
+  (sizes are rounded up to 400, 640, 960, 1440, 2160 or 3200 pixels on the long side), kept in `DATA_DIR/thumbs` and removed after
+  90 days without use. Photos that are small already, larger than the biggest size, or where scaling fails are sent as they are.
+  A single photo (not collage) is still sent in full size. The photo folders are never touched.
+- The Docker image now includes ImageMagick (`imagemagick`, `imagemagick-jpeg`, `imagemagick-webp`). `IMAGE_RESIZER=none` turns scaling off.
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

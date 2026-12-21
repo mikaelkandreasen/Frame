@@ -25,7 +25,9 @@
   let wakeLock = null;
   const cache = new Map();
 
-  const urlOf = (p) => `/photo/${encodeURIComponent(p.id)}`;
+  // w (collage only): the longest side in pixels the photo is needed at; the server sends a scaled copy instead of the original
+  const urlOf = (p, w) => `/photo/${encodeURIComponent(p.id)}${w ? `?w=${w}` : ''}`;
+  const DPR = Math.min(window.devicePixelRatio || 1, 3);
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -111,13 +113,13 @@
   // ---- collage: several photos at once, changing one at a time (the logic is in collage.js)
   const isCollage = () => view.mode === 'collage' && photos.length >= 2;
 
-  function loadImg(p) {
+  function loadImg(p, w) {
     return new Promise((resolve, reject) => {
       const im = new Image();
       const to = setTimeout(() => reject(new Error('timeout')), 30000);
       im.onload = () => { clearTimeout(to); im.decode().then(() => resolve(im), () => resolve(im)); };
       im.onerror = () => { clearTimeout(to); reject(new Error('load')); };
-      im.src = urlOf(p);
+      im.src = urlOf(p, w);
     });
   }
 
@@ -150,7 +152,10 @@
       pos = ((pos < 0 ? -dir : pos) + dir * step + order.length * 8) % order.length;
       if (pos < step && dir > 0 && settings.order === 'shuffle' && order.length > 1) order = makeOrder();
       const batch = P.pickBatch(order, pos, view.group);
-      const loaded = await Promise.allSettled(batch.photos.map(loadImg));
+      // the layout is not known before the photos are loaded: ask for the size a typical tile needs (a photo is cropped to fill
+      // its tile, so it needs a bit more than the tile's long side)
+      const w = Math.round(Math.max(innerWidth, innerHeight) * DPR * Math.min(1, 1.5 / Math.sqrt(batch.photos.length)));
+      const loaded = await Promise.allSettled(batch.photos.map((p) => loadImg(p, w)));
       const ok = batch.photos.map((p, i) => ({ p, im: loaded[i].value })).filter((x) => x.im);
       if (!ok.length) continue;
       const layout = P.chooseLayout(ok.map((x) => { const ar = (x.im.naturalWidth || 4) / (x.im.naturalHeight || 3); return { ar: (x.p.rot || 0) % 180 ? 1 / ar : ar }; }), innerWidth / innerHeight);
@@ -191,7 +196,7 @@
     const idx = col.queue[col.replaced];
     const p = P.pickReplacement(order, col.tiles.map((t2) => t2.photo), view.group, col.key, Math.floor(Math.random() * order.length));
     if (!p) return showCollage(1);
-    try { setTile(col.tiles[idx], p, await loadImg(p)); col.replaced++; } catch { col.replaced++; }
+    try { setTile(col.tiles[idx], p, await loadImg(p, Math.round(Math.max(col.tiles[idx].el.clientWidth, col.tiles[idx].el.clientHeight) * DPR * 1.8))); col.replaced++; } catch { col.replaced++; }
     if (idx === col.sel) caption(p);
     updateReact();
     schedule();

@@ -125,6 +125,7 @@ SAEM design (navy, gold, SAEM Hand / SAEM Normal), English and Danish UI.
 | `JOTTA_PATH` | empty | Old single-source setting, `jotta:<path>` copied straight into the library. Only used while `SYNC_SOURCES` is empty. |
 | `SYNC_MINUTES` | `15` | How often the sync runs. |
 | `GEOCODER_URL` | OpenStreetMap Nominatim | Where GPS positions are turned into place names for the caption (only when "show place" is on). Point it at your own Nominatim, or set it empty to never look anything up. |
+| `IMAGE_RESIZER` | auto | Program for the scaled collage copies (ImageMagick `magick` or `convert`). `none` turns scaling off, the full photos are sent. |
 | `DATA_DIR` | `/data` | Settings, uploads, cookie key (volume `frame-data`). |
 
 To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame` service and drop the `jotta-sync` service.
@@ -136,8 +137,10 @@ To use another folder than Jottacloud, bind-mount it at `/photos` in the `frame`
 - HEIC needs a converter on the server: the Docker image has `heif-convert`; outside Docker install `libheif-examples` /
   `libheif-tools` or ImageMagick with HEIC support, or set `HEIC_CONVERTER`. The first view of a new HEIC photo waits for its conversion
   (a few seconds), after that it is cached; conversions run one at a time in the background after a sync.
-- Photos are shown in their original size, from the server. Phone photos from Jottacloud are 3 to 8 MB each.
-  That is fine at home, over the internet the next photo is loaded in advance to hide the wait.
+- A single photo is shown in its original size, from the server. Phone photos from Jottacloud are 3 to 8 MB each.
+  That is fine at home, over the internet the next photo is loaded in advance to hide the wait. **In the collage** each photo is
+  sent scaled to the size of its tile (a few hundred KB instead of several MB; ImageMagick makes one copy per photo and size,
+  kept in `DATA_DIR/thumbs` and removed again after 90 days without use). The photo files are never changed.
 - "Newest first", "On this day" and the date in the caption use the date the photo was taken (EXIF) when the file has
   one, otherwise the file's modification date. Photos added from phones keep their date taken, the browser strips
   location and other metadata when it shrinks the photo. Jottacloud photos are read in the background after sync.
