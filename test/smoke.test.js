@@ -442,7 +442,7 @@ test('upgrade from v0.2.1: photos, uploads, settings and duplicate index are kep
   const get = (u) => fetch(url + u, { headers: { cookie: ck } }).then((r) => r.json());
   const d = await get('/api/photos');
   assert.equal(d.photos.length, 2);
-  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, captionPlace: false, captionDate: 'month', hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', display: 'single', collageGroup: 'day', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
+  assert.deepEqual(d.settings, { intervalSec: 42, transition: 'slide', fit: 'cover', order: 'newest', showClock: true, showCaption: false, captionPlace: false, captionBox: false, captionDate: 'month', hideDuplicates: false, calendar: { enabled: true, feeds: [] }, favorites: 'off', display: 'single', collageGroup: 'day', onThisDay: false, night: { enabled: true, from: '21:00', to: '06:30' } });
   assert.equal((await get('/api/uploads'))[0].by, null); // uploaded before users existed
   // the old upload is still protected by the duplicate check
   const dup = await fetch(`${url}/api/upload?name=again.jpg`, { method: 'PUT', headers: { cookie: ck }, body: photo });

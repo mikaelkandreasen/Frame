@@ -1,6 +1,6 @@
 {
   "name": "frame",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "description": "SAEM Frame: a fullscreen photo frame in the browser. Photos come from a Jottacloud folder and from phones.",
   "license": "UNLICENSED",
   "private": true,

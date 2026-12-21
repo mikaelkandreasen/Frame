@@ -318,6 +318,7 @@
   function applySettings() {
     body.className = body.className.replace(/\b(fit|tr)-\S+/g, '').trim();
     body.classList.add(`fit-${settings.fit}`, `tr-${settings.transition}`);
+    body.classList.toggle('cap-box', !!settings.captionBox);
     document.documentElement.style.setProperty('--tdur', settings.transition === 'none' ? '0s' : '1.2s');
     $('clock').hidden = !settings.showClock;
     window.FRcal?.setEnabled(settings.calendar?.enabled !== false);

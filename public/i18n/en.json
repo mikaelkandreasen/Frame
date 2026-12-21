@@ -250,6 +250,7 @@
   "theme.light": "Theme: light",
   "theme.dark": "Theme: dark",
   "admin.caption_place": "Caption: show where the photo was taken (instead of the folder name)",
+  "admin.caption_box": "Caption: show on a dark label (off = plain text)",
   "admin.caption_place_help": "Uses the GPS position saved in the photo. The position is rounded to about 1 km and sent to OpenStreetMap (nominatim.openstreetmap.org) once per spot to get a place name, which is then kept. Nothing else is sent. Photos without a position show the folder name.",
   "admin.caption_date": "Caption: date",
   "admin.caption_date.year": "Year",

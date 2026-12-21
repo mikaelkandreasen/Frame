@@ -250,6 +250,7 @@
   "theme.light": "Tema: lys",
   "theme.dark": "Tema: mørk",
   "admin.caption_place": "Billedtekst: vis hvor billedet er taget (i stedet for mappenavnet)",
+  "admin.caption_box": "Billedtekst: vis på en mørk ramme (fra = kun tekst)",
   "admin.caption_place_help": "Bruger GPS-positionen, der er gemt i billedet. Positionen rundes af til ca. 1 km og sendes til OpenStreetMap (nominatim.openstreetmap.org) én gang pr. sted for at få et stednavn, som derefter gemmes. Intet andet sendes. Billeder uden position viser mappenavnet.",
   "admin.caption_date": "Billedtekst: dato",
   "admin.caption_date.year": "År",

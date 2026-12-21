@@ -10,6 +10,7 @@ const DEFAULTS = {
   showClock: false,
   showCaption: false,
   captionPlace: false, // caption: show the place the photo was taken (GPS from the photo, name looked up at OpenStreetMap) instead of the folder
+  captionBox: false, // caption on a dark label (true) or plain text (false)
   captionDate: 'month', // year | month | day
   hideDuplicates: false, // hide phone copies of photos that are also in the Jottacloud folder
   calendar: { enabled: true, feeds: [] }, // swipe up on the frame opens the calendar; feeds = iCalendar URLs
@@ -46,6 +47,7 @@ function normalize(input = {}, base = DEFAULTS) {
     showClock: typeof input.showClock === 'boolean' ? input.showClock : base.showClock,
     showCaption: typeof input.showCaption === 'boolean' ? input.showCaption : base.showCaption,
     captionPlace: typeof input.captionPlace === 'boolean' ? input.captionPlace : base.captionPlace,
+    captionBox: typeof input.captionBox === 'boolean' ? input.captionBox : base.captionBox,
     captionDate: pick(input.captionDate ?? base.captionDate, ['year', 'month', 'day'], DEFAULTS.captionDate),
     hideDuplicates: typeof input.hideDuplicates === 'boolean' ? input.hideDuplicates : base.hideDuplicates,
     calendar: normalizeCalendar(input.calendar, base.calendar),
